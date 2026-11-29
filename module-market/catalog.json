@@ -3,6 +3,7 @@
   {"id":"signin","name":"签到","nameEn":"Daily rewards","description":"每日签到与连续奖励。","descriptionEn":"Daily check-ins and streak rewards.","category":"survival","icon":"calendar-check","depends":[]},
   {"id":"land","name":"领地","nameEn":"Land claims","description":"圈定领地，设置成员与访问权限。","descriptionEn":"Claim land and control member access.","category":"survival","icon":"map","depends":[]},
   {"id":"ban","name":"处罚","nameEn":"Moderation","description":"封禁、禁言、警告与处罚记录。","descriptionEn":"Bans, mutes, warnings and moderation history.","category":"security","icon":"shield","depends":[]},
+  {"id":"report","name":"玩家举报","nameEn":"Player reports","description":"游戏内举报，面板查看记录。安装 FlashbackServer 后可附上回放。","descriptionEn":"In-game reports and panel review. Install FlashbackServer to capture replays.","category":"security","icon":"message-square-warning","depends":[]},
   {"id":"antixray","name":"反矿透","nameEn":"Anti-xray","description":"管理矿物隐藏设置与挖矿告警。","descriptionEn":"Ore-hiding settings and mining alerts.","category":"security","icon":"pickaxe","depends":[]},
   {"id":"anticheat","name":"反作弊","nameEn":"Anti-cheat","description":"查看 GrimAC 状态、违规与配置。需另装 GrimAC。","descriptionEn":"GrimAC status, violations and settings. Requires GrimAC.","category":"security","icon":"shield-check","depends":[]},
   {"id":"motd","name":"服务器列表","nameEn":"Server list","description":"设置服务器列表中的介绍与图标。","descriptionEn":"Server-list description and icon.","category":"server","icon":"server","depends":[]},

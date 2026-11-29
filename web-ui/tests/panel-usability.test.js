@@ -36,6 +36,7 @@ async function component(name, overrides = {}, render = false) {
   const script = compileScript(descriptor, { id: name, genDefaultAs: '__component' })
   const scope = {
     ...vue, ...panel, ...format, api, resolveEndpoint, t, formContextKey,
+    downloadFile: async () => {},
     numberMetadata, shouldPreviewField, CodeEditor,
     useAuth: () => ({ can: () => true }),
     useAutoRefresh() {},

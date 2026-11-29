@@ -42,7 +42,12 @@ const searchable = computed(() => !props.preview && props.section.searchable !==
   Boolean(s.total || s.items.length || s.query || s.q || s.error))
 const rowKey = computed(() => props.section.rowKey || 'id')
 const labelWidth = label => Array.from(t(label)).reduce((width, char) => width + (char.codePointAt(0) > 255 ? 12 : 7), 0)
-const actionWidth = computed(() => Math.min(320, 24 + rowActions.value.reduce((w, a) => w + 24 + labelWidth(a.label), 0) + Math.max(0, rowActions.value.length - 1) * 6))
+const actionWidth = computed(() => {
+  const buttons = rowActions.value
+  const buttonsWidth = buttons.reduce((width, action) => width + 24 + labelWidth(action.label) + (action.downloadAs ? 18 : 0), 0)
+  const gapsWidth = Math.max(0, buttons.length - 1) * 6
+  return Math.min(320, 24 + buttonsWidth + gapsWidth)
+})
 
 async function load() {
   const current = begin()
@@ -123,7 +128,10 @@ defineExpose({ reload: load })
       <el-table-column v-if="rowActions.length" :label="t('操作')" :width="actionWidth" fixed="right">
         <template #default="{ row }">
           <div class="row-actions">
-            <el-button v-for="a in actionsFor(row)" :key="a.id" size="small" :disabled="!!s.error || s.loading || runner?.busy" :type="btnType(a.style)" :plain="a.style !== 'default' && !!a.style" @click="runner.run(a, row)">{{ t(a.label) }}</el-button>
+            <el-button v-for="a in actionsFor(row)" :key="a.id" size="small" :disabled="!!s.error || s.loading || runner?.busy"
+              :type="btnType(a.style)" :plain="a.style !== 'default' && !!a.style" @click="runner.run(a, row)">
+              <Icon v-if="a.downloadAs" name="download" :size="13" />{{ t(a.label) }}
+            </el-button>
           </div>
         </template>
       </el-table-column>
@@ -138,7 +146,10 @@ defineExpose({ reload: load })
           </template>
         </dl>
         <div v-if="actionsFor(row).length" class="row-actions">
-          <el-button v-for="a in actionsFor(row)" :key="a.id" :disabled="!!s.error || s.loading || runner?.busy" :type="btnType(a.style)" :plain="a.style !== 'default' && !!a.style" @click="runner.run(a, row)">{{ t(a.label) }}</el-button>
+          <el-button v-for="a in actionsFor(row)" :key="a.id" :disabled="!!s.error || s.loading || runner?.busy"
+            :type="btnType(a.style)" :plain="a.style !== 'default' && !!a.style" @click="runner.run(a, row)">
+            <Icon v-if="a.downloadAs" name="download" :size="13" />{{ t(a.label) }}
+          </el-button>
         </div>
       </li>
     </ul>
@@ -169,6 +180,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .table-empty { display: flex; align-items: center; min-height: 42px; padding: 9px 0; border-block: 1px solid var(--lc-line); color: var(--lc-text-soft); font-size: 13px; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .row-actions :deep(.el-button) { margin: 0; flex: 0 0 auto; height: 25px; padding: 0 8px; }
+.row-actions :deep(.el-button > span) { display:inline-flex; align-items:center; gap:5px; }
 .pager { margin-top: 11px; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .stale-note { margin:0 0 10px; color:var(--el-color-warning); font-size:12px; }
 .table-section :deep(.el-table__cell .cell) { overflow-wrap: anywhere; line-height: 1.55; }

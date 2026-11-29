@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { request, resolveEndpoint } from '../../api'
+import { downloadFile, request, resolveEndpoint } from '../../api'
 import { fillTemplate, fillText, toDurationText } from '../../utils/format'
 import FieldInput from './FieldInput.vue'
 import { useAuth } from '../../stores/auth'
@@ -76,6 +76,16 @@ async function execute(action, row, values) {
   try {
     if (!action.endpoint) throw new Error(t('操作未配置接口地址'))
     const path = fillTemplate(resolveEndpoint(action.endpoint, props.namespace), row)
+    if (action.downloadAs) {
+      const progress = ElMessage.info({ message: t('下载中，请稍候'), duration: 0 })
+      try {
+        await downloadFile(path, fillText(action.downloadAs, row), values)
+      } finally {
+        progress.close()
+      }
+      ElMessage.success(t('已开始下载'))
+      return true
+    }
     let res
     if (method === 'GET') {
       res = await request('GET', path, null, { query: values })
@@ -103,8 +113,8 @@ defineExpose({ run, busy })
     <template #header><div class="dialog-heading" :class="{ danger: dlg.action?.style === 'danger' }"><Icon :name="dlg.action?.style === 'danger' ? 'triangle-alert' : 'sliders-horizontal'" :size="18" /><h3>{{ t(dlg.action?.label) }}</h3></div></template>
     <el-alert v-if="dlg.error" :title="dlg.error" type="error" show-icon :closable="false" style="margin-bottom: 16px" />
     <el-form :disabled="dlg.loading" v-if="dlg.action" label-position="top" class="action-form" @submit.prevent="submit">
-      <el-form-item v-for="f in dlg.action.fields" :key="f.key" :label="t(f.label)" :required="f.required" :class="{ 'field-wide': ['textarea', 'code'].includes(f.type) }">
-        <FieldInput v-model="dlg.values[f.key]" :field="f" />
+      <el-form-item v-for="f in dlg.action.fields" :key="f.key" :label="t(f.label)" :required="f.required" :class="{ 'field-wide': f.plainPreviewColor || ['textarea', 'code'].includes(f.type) }">
+        <FieldInput v-model="dlg.values[f.key]" :field="f" :plain-preview-fallback="f.plainPreviewFallbackField ? dlg.row?.[f.plainPreviewFallbackField] : undefined" />
         <div v-if="f.help" class="help">{{ t(f.help) }}</div>
       </el-form-item>
     </el-form>

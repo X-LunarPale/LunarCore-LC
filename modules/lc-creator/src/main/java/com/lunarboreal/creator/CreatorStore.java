@@ -107,6 +107,7 @@ final class CreatorStore implements AutoCloseable {
                         CreatorApplication.text(entry.getString("account-name"), 1, CreatorApplication.MAX_ACCOUNT_NAME_LENGTH, "account"),
                         CreatorApplication.text(entry.getString("account-id"), 1, CreatorApplication.MAX_ACCOUNT_ID_LENGTH, "identifier"),
                         platform.homepage(entry.getString("homepage")),
+                        CreatorApplication.personalPrefix(entry.getString("prefix")),
                         CreatorApplication.Status.valueOf(entry.getString("status", "")),
                         entry.getLong("revision"), entry.getLong("updated-at"), entry.getString("review-note", ""),
                         entry.getString("reviewer", ""), entry.getBoolean("needs-notice")));
@@ -126,6 +127,7 @@ final class CreatorStore implements AutoCloseable {
             entry.set("account-name", application.accountName());
             entry.set("account-id", application.accountId());
             entry.set("homepage", application.homepage());
+            if (!application.prefix().isEmpty()) entry.set("prefix", application.prefix());
             entry.set("status", application.status().name());
             entry.set("revision", application.revision());
             entry.set("updated-at", application.updatedAt());

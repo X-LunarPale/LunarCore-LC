@@ -26,14 +26,15 @@ final class CreatorDialog {
     private static final ClickCallback.Options RESPONSE = ClickCallback.Options.builder()
             .uses(1).lifetime(Duration.ofMinutes(15)).build();
 
-    record Fields(String platform, String accountName, String accountId, String homepage) {
-        static Fields blank() { return new Fields(CreatorPlatform.DOUYIN.id(), "", "", ""); }
+    record Fields(String platform, String accountName, String accountId, String homepage, String prefix) {
+        static Fields blank() { return new Fields(CreatorPlatform.DOUYIN.id(), "", "", "", ""); }
         static Fields from(CreatorApplication previous) {
-            return new Fields(previous.platform().id(), previous.accountName(), previous.accountId(), previous.homepage());
+            return new Fields(previous.platform().id(), previous.accountName(), previous.accountId(),
+                    previous.homepage(), previous.prefix());
         }
         static Fields from(DialogResponseView response) {
             return new Fields(response.getText("platform"), response.getText("account"),
-                    response.getText("identifier"), response.getText("homepage"));
+                    response.getText("identifier"), response.getText("homepage"), response.getText("prefix"));
         }
     }
 
@@ -52,7 +53,8 @@ final class CreatorDialog {
                 DialogInput.singleOption("platform", text("platform"), options).width(WIDTH).build(),
                 input("account", fields.accountName(), CreatorApplication.MAX_ACCOUNT_NAME_LENGTH),
                 input("identifier", fields.accountId(), CreatorApplication.MAX_ACCOUNT_ID_LENGTH),
-                input("homepage", fields.homepage(), CreatorPlatform.MAX_LINK_LENGTH));
+                input("homepage", fields.homepage(), CreatorPlatform.MAX_LINK_LENGTH),
+                input("prefix", fields.prefix(), CreatorApplication.MAX_PREFIX_LENGTH));
         ActionButton submit = click(player, "submit", (clicker, response) ->
                 module.submit(clicker, revision, Fields.from(response)));
         show(player, body, inputs, DialogType.confirmation(submit, dismiss("cancel")));
@@ -64,6 +66,11 @@ final class CreatorDialog {
         body.add(DialogBody.plainMessage(Component.text(module.platformName(current.platform()))
                 .append(Component.newline()).append(Component.text(current.accountName()))
                 .append(Component.newline()).append(Component.text("ID: " + current.accountId())), WIDTH));
+        if (current.status() == CreatorApplication.Status.PENDING
+                || current.status() == CreatorApplication.Status.APPROVED) {
+            body.add(DialogBody.plainMessage(text("prefix-preview")
+                    .append(Component.text(current.effectivePrefix(module.prefix()), CreatorBadgeService.COLOR)), WIDTH));
+        }
         if (!current.reviewNote().isBlank()) {
             body.add(DialogBody.plainMessage(module.component("notice.reason")
                     .append(Component.text(current.reviewNote())), WIDTH));
@@ -72,13 +79,27 @@ final class CreatorDialog {
             case PENDING -> DialogType.confirmation(
                     click(player, "withdraw", (clicker, response) -> confirmWithdraw(clicker, current)),
                     dismiss("close"));
-            case APPROVED -> DialogType.notice(ActionButton.builder(text("open-homepage"))
-                    .action(DialogAction.staticAction(ClickEvent.openUrl(current.homepage()))).build());
+            case APPROVED -> DialogType.multiAction(List.of(
+                    ActionButton.builder(text("open-homepage"))
+                            .action(DialogAction.staticAction(ClickEvent.openUrl(current.homepage()))).build(),
+                    click(player, "edit-prefix", (clicker, response) -> editPrefix(clicker, current, current.prefix(), null))),
+                    dismiss("close"), 2);
             case REJECTED, WITHDRAWN, REVOKED -> DialogType.confirmation(
                     click(player, "try-again", (clicker, response) -> form(clicker, current.revision(), Fields.from(current), null)),
                     dismiss("close"));
         };
         show(player, body, List.of(), type);
+    }
+
+    void editPrefix(Player player, CreatorApplication current, String value, String errorKey) {
+        List<DialogBody> body = new ArrayList<>();
+        if (errorKey != null) body.add(body("error." + errorKey));
+        body.add(body("prefix-default"));
+        show(player, body, List.of(input("prefix", value, CreatorApplication.MAX_PREFIX_LENGTH)),
+                DialogType.confirmation(
+                        click(player, "save", (clicker, response) ->
+                                module.changeOwnPrefix(clicker, current, response.getText("prefix"))),
+                        click(player, "cancel", (clicker, response) -> module.open(clicker))));
     }
 
     private void confirmWithdraw(Player player, CreatorApplication current) {

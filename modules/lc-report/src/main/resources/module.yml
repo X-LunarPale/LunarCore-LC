@@ -1,0 +1,6 @@
+id: report
+name: 玩家举报
+version: '${version}'
+main: com.lunarboreal.report.ReportModule
+description: 游戏内举报与网页审核，可附 Flashback 回放。
+authors: [LunarBoreal]

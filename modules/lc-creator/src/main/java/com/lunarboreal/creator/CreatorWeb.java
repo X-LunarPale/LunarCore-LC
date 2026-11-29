@@ -32,6 +32,7 @@ final class CreatorWeb {
                 .get("/applications", REVIEW, ctx -> handle(() -> list(ctx)))
                 .get("/config", REVIEW, ctx -> handle(() -> ctx.json(Map.of("prefix", module.prefix()))))
                 .post("/config", REVIEW, ctx -> handle(() -> savePrefix(ctx)))
+                .post("/applications/{playerId}/{revision}/prefix", REVIEW, ctx -> handle(() -> saveApplicationPrefix(ctx)))
                 .post("/applications/{playerId}/{revision}/approve", REVIEW, ctx -> handle(() -> review(ctx, Status.APPROVED)))
                 .post("/applications/{playerId}/{revision}/reject", REVIEW, ctx -> handle(() -> review(ctx, Status.REJECTED)))
                 .post("/applications/{playerId}/{revision}/revoke", REVIEW, ctx -> handle(() -> review(ctx, Status.REVOKED))));
@@ -52,9 +53,10 @@ final class CreatorWeb {
                         .column("reviewNote", "审核意见")
                         .rowAction(action("revoke", "撤销认证", "danger", "APPROVED")
                                 .field(reason("撤销原因（可选）"))))
-                .section(new WebPanel.Form("前缀设置", "config", "config").savePermission(REVIEW)
-                        .field(new WebPanel.Field("prefix", "认证前缀", "text").required(true)
+                .section(new WebPanel.Form("默认前缀", "config", "config").savePermission(REVIEW)
+                        .field(new WebPanel.Field("prefix", "默认认证前缀", "text").required(true)
                                 .maxLength(CreatorApplication.MAX_PREFIX_LENGTH)
+                                .help("用于未设置个性前缀的认证。")
                                 .plainPreviewColor(CreatorBadgeService.COLOR.asHexString()))));
     }
 
@@ -66,7 +68,15 @@ final class CreatorWeb {
                 .column("accountName", "平台账号名")
                 .column("accountId", "公开 ID")
                 .column("homepage", "主页", "link")
-                .column(new WebPanel.Column("updatedAt", "更新时间", "datetime", true));
+                .column("displayPrefix", "个性前缀", "creator-prefix")
+                .column(new WebPanel.Column("updatedAt", "更新时间", "datetime", true))
+                .rowAction(new WebPanel.Action("edit-prefix", "编辑前缀", "applications/{playerId}/{revision}/prefix")
+                        .permission(REVIEW)
+                        .field(new WebPanel.Field("prefix", "个性前缀", "text")
+                                .maxLength(CreatorApplication.MAX_PREFIX_LENGTH)
+                                .help("留空时使用默认前缀。")
+                                .plainPreviewColor(CreatorBadgeService.COLOR.asHexString())
+                                .plainPreviewFallbackField("defaultPrefix")));
     }
 
     private static WebPanel.Action action(String verb, String label, String style, String state) {
@@ -87,22 +97,24 @@ final class CreatorWeb {
         int size = Math.clamp(ctx.queryInt("size", 10), 1, 100);
         var order = Comparator.comparingLong(CreatorApplication::updatedAt).thenComparing(CreatorApplication::playerId);
         if (!ctx.query("order", "desc").equals("asc")) order = order.reversed();
+        String defaultPrefix = module.prefix();
         var entries = module.snapshot().stream()
                 .filter(application -> (application.status() == Status.PENDING) == pending)
                 .filter(application -> query.isEmpty() || searchable(application).contains(query))
                 .sorted(order).toList();
         int from = (int) Math.min(entries.size(), (page - 1L) * size);
         int to = (int) Math.min(entries.size(), (long) from + size);
-        ctx.page(entries.size(), entries.subList(from, to).stream().map(CreatorWeb::row).toList());
+        ctx.page(entries.size(), entries.subList(from, to).stream()
+                .map(application -> row(application, defaultPrefix)).toList());
     }
 
     private static String searchable(CreatorApplication application) {
         return String.join(" ", application.playerName(), application.playerId().toString(), application.platform().id(),
                 application.platform().label(), application.accountName(), application.accountId(),
-                STATUSES.get(application.status().name())).toLowerCase(Locale.ROOT);
+                application.prefix(), STATUSES.get(application.status().name())).toLowerCase(Locale.ROOT);
     }
 
-    private static Map<String, Object> row(CreatorApplication application) {
+    private static Map<String, Object> row(CreatorApplication application, String defaultPrefix) {
         var row = new LinkedHashMap<String, Object>();
         row.put("playerId", application.playerId().toString());
         row.put("playerName", application.playerName());
@@ -110,6 +122,9 @@ final class CreatorWeb {
         row.put("accountName", application.accountName());
         row.put("accountId", application.accountId());
         row.put("homepage", application.homepage());
+        row.put("prefix", application.prefix());
+        row.put("defaultPrefix", defaultPrefix);
+        row.put("displayPrefix", application.effectivePrefix(defaultPrefix));
         row.put("status", application.status().name());
         row.put("revision", application.revision());
         row.put("updatedAt", application.updatedAt());
@@ -120,11 +135,9 @@ final class CreatorWeb {
 
     private void review(WebContext ctx, Status status) throws Exception {
         UUID player = UUID.fromString(ctx.pathParam("playerId"));
-        long revision = Long.parseLong(ctx.pathParam("revision"));
-        if (revision < 1) throw new IllegalArgumentException("query");
         String reviewer = ctx.user().username();
         String reason = text(ctx.bodyMap(), "reason");
-        module.review(player, revision, status, reason, reviewer).get(15, TimeUnit.SECONDS);
+        module.review(player, revision(ctx), status, reason, reviewer).get(15, TimeUnit.SECONDS);
         module.audit("web:" + reviewer, status.name().toLowerCase(Locale.ROOT), player.toString());
         ctx.ok(switch (status) {
             case APPROVED -> "已通过创作者认证";
@@ -139,6 +152,20 @@ final class CreatorWeb {
         module.savePrefix(prefix).get(15, TimeUnit.SECONDS);
         module.audit("web:" + ctx.user().username(), "prefix", "creator prefix updated");
         ctx.ok("认证前缀已保存");
+    }
+
+    private void saveApplicationPrefix(WebContext ctx) throws Exception {
+        UUID player = UUID.fromString(ctx.pathParam("playerId"));
+        String prefix = text(ctx.bodyMap(), "prefix");
+        module.updateApplicationPrefix(player, revision(ctx), prefix, false).get(15, TimeUnit.SECONDS);
+        module.audit("web:" + ctx.user().username(), "edit-prefix", player.toString());
+        ctx.ok("个性前缀已保存");
+    }
+
+    private static long revision(WebContext ctx) {
+        long revision = Long.parseLong(ctx.pathParam("revision"));
+        if (revision < 1) throw new IllegalArgumentException("query");
+        return revision;
     }
 
     private static String text(Map<String, Object> body, String key) {
@@ -167,6 +194,7 @@ final class CreatorWeb {
                     case "missing" -> new HttpException(404, "认证申请不存在");
                     case "state" -> new HttpException(409, "当前状态无法执行此操作");
                     case "prefix" -> new HttpException(400, "认证前缀须为 1 至 32 个字符的纯文本");
+                    case "personal-prefix" -> new HttpException(400, "个性前缀须为 32 个字符以内的纯文本");
                     case "reason" -> new HttpException(400, "审核原因须为不超过 240 个字符的纯文本");
                     default -> new HttpException(400, "请求参数不正确");
                 };

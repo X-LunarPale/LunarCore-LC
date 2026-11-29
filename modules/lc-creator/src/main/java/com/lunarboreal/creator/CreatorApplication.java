@@ -8,7 +8,7 @@ import net.kyori.adventure.text.event.HoverEvent;
 import java.util.UUID;
 
 record CreatorApplication(UUID playerId, String playerName, CreatorPlatform platform, String accountName,
-                          String accountId, String homepage, Status status, long revision, long updatedAt,
+                          String accountId, String homepage, String prefix, Status status, long revision, long updatedAt,
                           String reviewNote, String reviewer, boolean needsNotice) {
     static final int MAX_ACCOUNT_NAME_LENGTH = 80;
     static final int MAX_ACCOUNT_ID_LENGTH = 80;
@@ -18,7 +18,7 @@ record CreatorApplication(UUID playerId, String playerName, CreatorPlatform plat
 
     static CreatorApplication submit(CreatorApplication previous, long expectedRevision, UUID playerId,
                                      String playerName, CreatorPlatform platform, String accountName, String accountId,
-                                     String homepage, long now) {
+                                     String homepage, String prefix, long now) {
         long revision = previous == null ? 0 : previous.revision;
         if (revision != expectedRevision) throw problem("conflict");
         if (previous != null && (previous.status == Status.PENDING || previous.status == Status.APPROVED)) {
@@ -27,7 +27,7 @@ record CreatorApplication(UUID playerId, String playerName, CreatorPlatform plat
         return new CreatorApplication(playerId, playerName, platform,
                 text(accountName, 1, MAX_ACCOUNT_NAME_LENGTH, "account"),
                 text(accountId, 1, MAX_ACCOUNT_ID_LENGTH, "identifier"),
-                platform.homepage(homepage), Status.PENDING, revision + 1, now, "", "", false);
+                platform.homepage(homepage), personalPrefix(prefix), Status.PENDING, revision + 1, now, "", "", false);
     }
 
     CreatorApplication withdraw(long expectedRevision, long now) {
@@ -48,19 +48,32 @@ record CreatorApplication(UUID playerId, String playerName, CreatorPlatform plat
     }
 
     private CreatorApplication transition(Status target, String reason, String by, boolean notify, long now) {
-        return new CreatorApplication(playerId, playerName, platform, accountName, accountId, homepage,
+        return new CreatorApplication(playerId, playerName, platform, accountName, accountId, homepage, prefix,
                 target, revision + 1, now, reason, by, notify);
     }
 
-    CreatorApplication noticeDelivered(long notifiedRevision) {
-        if (revision != notifiedRevision || !needsNotice) return this;
-        return new CreatorApplication(playerId, playerName, platform, accountName, accountId, homepage,
+    CreatorApplication withPrefix(long expectedRevision, String input) {
+        checkRevision(expectedRevision);
+        String value = personalPrefix(input);
+        if (prefix.equals(value)) return this;
+        return new CreatorApplication(playerId, playerName, platform, accountName, accountId, homepage, value,
+                status, revision + 1, updatedAt, reviewNote, reviewer, needsNotice);
+    }
+
+    CreatorApplication noticeDelivered(CreatorApplication notified) {
+        if (!needsNotice || status != notified.status || updatedAt != notified.updatedAt
+                || !reviewNote.equals(notified.reviewNote) || !reviewer.equals(notified.reviewer)) return this;
+        return new CreatorApplication(playerId, playerName, platform, accountName, accountId, homepage, prefix,
                 status, revision, updatedAt, reviewNote, reviewer, false);
     }
 
-    Component badge(String prefix, String platformName, boolean interactive) {
+    String effectivePrefix(String defaultPrefix) {
+        return prefix.isEmpty() ? defaultPrefix : prefix;
+    }
+
+    Component badge(String defaultPrefix, String platformName, boolean interactive) {
         if (status != Status.APPROVED) return Component.empty();
-        var badge = Component.text(prefix, CreatorBadgeService.COLOR);
+        var badge = Component.text(effectivePrefix(defaultPrefix), CreatorBadgeService.COLOR);
         if (!interactive) return badge;
         Component profile = Component.text(platformName)
                 .append(Component.newline()).append(Component.text(accountName))
@@ -72,6 +85,31 @@ record CreatorApplication(UUID playerId, String playerName, CreatorPlatform plat
         String value = text(input, 1, MAX_PREFIX_LENGTH, "prefix");
         if (value.indexOf('<') >= 0 || value.indexOf('>') >= 0 || value.indexOf('&') >= 0) throw problem("prefix");
         return value;
+    }
+
+    static String personalPrefix(String input) {
+        String value = text(input, 0, MAX_PREFIX_LENGTH, "personal-prefix");
+        if (value.isEmpty()) return value;
+        if (value.codePoints().anyMatch(CreatorApplication::invalidPrefixCharacter)
+                || value.codePoints().noneMatch(CreatorApplication::visiblePrefixCharacter)) {
+            throw problem("personal-prefix");
+        }
+        return value;
+    }
+
+    private static boolean invalidPrefixCharacter(int character) {
+        return switch (Character.getType(character)) {
+            case Character.FORMAT, Character.SURROGATE, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true;
+            default -> character == '<' || character == '>' || character == '&';
+        };
+    }
+
+    private static boolean visiblePrefixCharacter(int character) {
+        return !Character.isSpaceChar(character)
+                && switch (Character.getType(character)) {
+                    case Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK -> false;
+                    default -> true;
+                };
     }
 
     static String text(String input, int min, int max, String error) {

@@ -160,13 +160,37 @@ public final class CreatorModule extends LcModule implements Listener {
             CreatorApplication.text(fields.accountName(), 1, CreatorApplication.MAX_ACCOUNT_NAME_LENGTH, "account");
             CreatorApplication.text(fields.accountId(), 1, CreatorApplication.MAX_ACCOUNT_ID_LENGTH, "identifier");
             platform.homepage(fields.homepage());
+            CreatorApplication.personalPrefix(fields.prefix());
         } catch (IllegalArgumentException invalid) {
             dialog.form(player, revision, fields, invalid.getMessage());
             return;
         }
         complete(playerId, store.update(playerId, previous -> CreatorApplication.submit(previous, revision, playerId,
                 playerName, platform, fields.accountName(), fields.accountId(), fields.homepage(),
-                System.currentTimeMillis())), "submit", "submitted");
+                fields.prefix(), System.currentTimeMillis())), "submit", "submitted");
+    }
+
+    void changeOwnPrefix(Player player, CreatorApplication current, String input) {
+        try {
+            CreatorApplication.personalPrefix(input);
+        } catch (IllegalArgumentException invalid) {
+            dialog.editPrefix(player, current, input, invalid.getMessage());
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        complete(playerId, updateApplicationPrefix(playerId, current.revision(), input, true), "edit-prefix", "prefix-saved");
+    }
+
+    CompletableFuture<CreatorApplication> updateApplicationPrefix(UUID playerId, long revision, String prefix,
+                                                                  boolean approvedOnly) {
+        state();
+        return store.update(playerId, previous -> {
+            CreatorApplication application = required(previous);
+            if (approvedOnly && application.status() != CreatorApplication.Status.APPROVED) {
+                throw CreatorApplication.problem("state");
+            }
+            return application.withPrefix(revision, prefix);
+        });
     }
 
     void withdraw(Player player, long revision) {
@@ -215,7 +239,7 @@ public final class CreatorModule extends LcModule implements Listener {
         if (!current.reviewNote().isBlank()) {
             player.sendMessage(component("notice.reason").append(Component.text(current.reviewNote())));
         }
-        store.update(playerId, app -> required(app).noticeDelivered(revision)).whenComplete((updated, failure) -> onMain(() -> {
+        store.update(playerId, app -> required(app).noticeDelivered(current)).whenComplete((updated, failure) -> onMain(() -> {
             delivering.remove(playerId, revision);
             if (failure != null) logStorage(failure);
             else if (updated.needsNotice() && player.isOnline()) deliverNotice(player);

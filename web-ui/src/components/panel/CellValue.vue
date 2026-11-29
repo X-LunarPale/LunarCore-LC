@@ -37,6 +37,10 @@ const link = computed(() => httpLink(v.value))
   <span v-else-if="type === 'tag'">
     <el-tag v-for="tag in tags" :key="tag" :type="tagType(tag)" size="small" effect="light" style="margin-right: 4px">{{ panelEnum(tag, column.valueLabels) }}</el-tag>
   </span>
+  <span v-else-if="type === 'creator-prefix'" class="creator-prefix">
+    <span>{{ v }}</span>
+    <small v-if="row.prefix === ''">{{ t('默认') }}</small>
+  </span>
   <template v-else-if="type === 'link'">
     <a v-if="link" class="cell-link" :href="link" target="_blank" rel="noopener noreferrer" :title="link">
       {{ t('打开') }}<Icon name="external-link" :size="13" />
@@ -51,6 +55,8 @@ const link = computed(() => httpLink(v.value))
 
 <style scoped>
 .money { font-variant-numeric: tabular-nums; color: #d97706; font-weight: 500; }
+.creator-prefix > span { color:color-mix(in srgb, #b084ff 52%, var(--lc-text)); font-weight:600; }
+.creator-prefix > small { margin-inline-start:6px; color:var(--lc-text-soft); font-size:11px; }
 .cell-link { display:inline-flex; align-items:center; gap:5px; color:var(--el-color-primary); text-underline-offset:3px; }
 .cell-link:hover { text-decoration:underline; }
 .cell-link:focus-visible { outline:2px solid var(--lc-focus-ink); outline-offset:3px; border-radius:3px; }

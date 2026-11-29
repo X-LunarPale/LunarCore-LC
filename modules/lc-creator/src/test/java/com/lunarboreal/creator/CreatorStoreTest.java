@@ -38,6 +38,18 @@ class CreatorStoreTest {
             assertEquals("Approved", approved.reviewNote());
             assertEquals("owner", approved.reviewer());
             assertTrue(approved.needsNotice());
+            assertEquals("", approved.prefix());
+            assertEquals("[认证]", approved.effectivePrefix(snapshot.prefix()));
+            store.update(pending.playerId(), current -> current.withPrefix(current.revision(), "producerP")).join();
+        }
+        try (var store = new CreatorStore(file)) {
+            store.load("[Creator]").join();
+            var snapshot = store.snapshot();
+            var approved = snapshot.applications().get(pending.playerId());
+            assertEquals(APPROVED, approved.status());
+            assertEquals("producerP", approved.prefix());
+            assertEquals("producerP", approved.effectivePrefix(snapshot.prefix()));
+            assertEquals("Approved", approved.reviewNote());
         }
     }
 }

@@ -10,7 +10,8 @@ import { t } from '../../i18n'
 // WebPanel.Field 渲染：text | number | bool | select | textarea | password | player | duration | datetime | code
 const props = defineProps({
   field: { type: Object, required: true },
-  modelValue: { default: undefined }
+  modelValue: { default: undefined },
+  plainPreviewFallback: String
 })
 const emit = defineEmits(['update:modelValue'])
 const formContext = inject(formContextKey, null)
@@ -105,7 +106,7 @@ const textValue = computed({
     <el-input v-model="textValue" :maxlength="field.maxLength" :placeholder="t(field.placeholder)" :aria-label="t(field.label)" />
     <div v-if="plainPreviewColor" class="plain-preview" role="group" :aria-label="t('预览')">
       <span>{{ t('预览') }}</span>
-      <output :style="{ color: plainPreviewColor }">{{ textValue.trim() || ' ' }}</output>
+      <output :style="{ color: plainPreviewColor }">{{ textValue.trim() || plainPreviewFallback || ' ' }}</output>
     </div>
     <MinecraftTextPreview v-else-if="showTextPreview" :text="textValue" :variables="previewVariables" :show-help="false" />
   </div>

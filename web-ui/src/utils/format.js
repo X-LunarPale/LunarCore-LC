@@ -97,10 +97,10 @@ export function avatarUrl(nameOrUuid, size = 24) {
 const TAG_COLORS = ['', 'success', 'warning', 'danger', 'info']
 export function tagType(value) {
   const v = String(value ?? '').toLowerCase()
-  if (['true', 'yes', 'on', 'enabled', 'active', 'online', 'success', 'ok', '启用', '在线', '正常', '成功'].includes(v)) return 'success'
-  if (['false', 'no', 'off', 'disabled', 'inactive', 'offline', '禁用', '离线', '已过期', 'expired'].includes(v)) return 'info'
+  if (['true', 'yes', 'on', 'enabled', 'active', 'online', 'success', 'ok', 'ready', '启用', '在线', '正常', '成功'].includes(v)) return 'success'
+  if (['false', 'no', 'off', 'disabled', 'inactive', 'offline', 'unavailable', '禁用', '离线', '已过期', 'expired'].includes(v)) return 'info'
   if (['error', 'danger', 'ban', 'banned', 'fail', 'failed', '封禁', '临时封禁', 'ip封禁', '失败', '严重', '生效中', 'high', 'critical'].includes(v)) return 'danger'
-  if (['warn', 'warning', 'mute', 'muted', 'pending', '警告', '禁言', '临时禁言', '待处理', 'medium', '管理员'].includes(v)) return 'warning'
+  if (['warn', 'warning', 'mute', 'muted', 'pending', 'recording', '警告', '禁言', '临时禁言', '待处理', 'medium', '管理员'].includes(v)) return 'warning'
   let h = 0
   for (const c of v) h = (h * 31 + c.charCodeAt(0)) >>> 0
   return TAG_COLORS[h % TAG_COLORS.length]

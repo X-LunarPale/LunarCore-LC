@@ -10,6 +10,7 @@ val modules = listOf(
     "lc-signin",
     "lc-land",
     "lc-ban",
+    "lc-report",
     "lc-antixray",
     "lc-anticheat",
     "lc-motd",
