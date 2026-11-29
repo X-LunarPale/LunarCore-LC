@@ -1,9 +1,12 @@
 package com.lunarboreal.chat;
 
+import com.lunarboreal.api.service.CreatorBadgeService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -72,6 +75,45 @@ class ChatFormatDefaultsTest {
         var config = config(true, "default", LEGACY.get("default"));
         assertTrue(ChatFormatDefaults.migrate(config));
         assertEquals(TextColor.fromHexString("#55ff55"), text(render(config, "default"), "[生存]").color());
+    }
+
+    @Test void existingChatFormatsKeepNameActionSeparateFromCreatorProfile() {
+        var config = new YamlConfiguration();
+        config.set("worlds.brackets", true);
+        config.set("worlds.aliases", List.of(Map.of("world", "survival", "name", "生存")));
+        var formatter = new ChatFormatter();
+        formatter.load(config);
+        ClickEvent profile = ClickEvent.openUrl("https://space.bilibili.com/42");
+        HoverEvent<Component> account = HoverEvent.showText(Component.text("哔哩哔哩\n账户名称：测试创作者\nID：42"));
+        Component badge = Component.text("[认证]", CreatorBadgeService.COLOR).clickEvent(profile).hoverEvent(account);
+        for (String slot : List.of("<displayname>", "{player}", "{creator} <displayname>",
+                "<creator> <displayname>", "%lc_creator_badge% <displayname>")) {
+            String format = "{world} {title} <gold>[VIP]</gold> " + NAME + "<white>" + slot + "</white>" + TAIL;
+            Component line = formatter.formatLine(null, format, "survival", "Steve", Component.text("Steve"),
+                    Component.text("[旅行者]"), badge, Component.text("你好"));
+            assertEquals("[生存] [旅行者] [VIP] [认证] Steve » 你好", ChatFormatter.plain(line));
+            Component verification = text(line, "[认证]");
+            assertEquals(CreatorBadgeService.COLOR, verification.color());
+            assertEquals(profile, verification.clickEvent());
+            assertEquals(account, verification.hoverEvent());
+            Component name = text(line, "Steve");
+            assertEquals(ClickEvent.suggestCommand("/msg Steve "), name.clickEvent());
+            assertNotNull(name.hoverEvent());
+        }
+    }
+
+    @Test void missingCreatorBadgeLeavesNoTokensForRealOrVirtualSpeakers() {
+        for (String slot : List.of("{creator}", "<creator>", "%lc_creator_badge%")) {
+            var config = new YamlConfiguration();
+            String format = "{world} {title} " + slot + " <displayname>: <message>";
+            config.set("groups.default.format", format);
+            var formatter = new ChatFormatter();
+            formatter.load(config);
+            Component message = Component.text("你好");
+            assertEquals("survival Steve: 你好", ChatFormatter.plain(formatter.formatLine(null, format,
+                    "survival", "Steve", Component.text("Steve"), Component.empty(), Component.empty(), message)));
+            assertEquals("survival 月灵: 你好", ChatFormatter.plain(formatter.formatVirtualChat("survival", "月灵", message)));
+        }
     }
 
     @Test void customTemplatesAndGroupSettingsRemainUnchanged() {
@@ -189,9 +231,9 @@ class ChatFormatDefaultsTest {
         assertFalse(ChatFormatDefaults.preserveLegacySettings(fresh));
         assertEquals(before, fresh.saveToString());
         assertTrue(fresh.getBoolean("format.worlds.brackets"));
-        assertFalse(fresh.getBoolean("format.title.enabled"));
+        assertTrue(fresh.getBoolean("format.title.enabled"));
         assertTrue(fresh.getBoolean("tablist.show-current-title"));
-        assertEquals("{world} {title} {player}", TabList.nameFormat(fresh));
+        assertEquals("{world} {title} {creator} {player}", TabList.nameFormat(fresh));
     }
 
     @Test void builtInLegacyFormatsUseNewDefaultsRatherThanPreservingRemovedLabels() {
@@ -205,7 +247,7 @@ class ChatFormatDefaultsTest {
             config.options().copyDefaults(true);
             assertTrue(ChatFormatDefaults.migrate(config));
             assertTrue(config.getBoolean("format.worlds.brackets", false));
-            assertFalse(config.getBoolean("format.title.enabled", true));
+            assertTrue(config.getBoolean("format.title.enabled", false));
             assertTrue(config.getBoolean("tablist.show-current-title", false));
             assertFalse(config.getString(path("default")).contains("{title}"));
             assertTrue(config.getString(path("default")).startsWith("{world} "));
@@ -237,7 +279,7 @@ class ChatFormatDefaultsTest {
         assertEquals("{world} {player}", TabList.nameFormat(config));
         config.set("tablist.show-current-title", true);
         assertTrue(ChatFormatDefaults.migrate(config));
-        assertEquals("{world} {title} {player}", TabList.nameFormat(config));
+        assertEquals("{world} {title} {creator} {player}", TabList.nameFormat(config));
         assertFalse(config.getBoolean("format.title.enabled"));
         assertFalse(ChatFormatDefaults.migrate(config));
         assertEquals("[旅行者] Steve", ChatFormatter.plain(TabList.renderName(
@@ -286,8 +328,10 @@ class ChatFormatDefaultsTest {
         List<Component> pending = new ArrayList<>(List.of(root));
         for (int i = 0; i < pending.size(); i++) {
             Component candidate = pending.get(i);
-            if (candidate instanceof TextComponent text && text.content().equals(content)) return candidate;
-            pending.addAll(candidate.children());
+            if (candidate instanceof TextComponent text && text.content().strip().equals(content)) return candidate;
+            for (Component child : candidate.children()) {
+                pending.add(child.style(child.style().merge(candidate.style(), Style.Merge.Strategy.IF_ABSENT_ON_TARGET)));
+            }
         }
         fail("Missing text: " + content);
         return Component.empty();

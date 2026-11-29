@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { groupFields, latestRequest, missingRequired, panelEnum, panelText, requireSuccess, rowActionVisible, selectValue, presentFields } from '../src/utils/panel.js'
+import { groupFields, httpLink, latestRequest, missingRequired, panelEnum, panelText, requireSuccess, rowActionVisible, selectValue, presentFields } from '../src/utils/panel.js'
 import { setLocale } from '../src/i18n.js'
 
 test('world patch fields preserve false/zero, omit blank numeric fields, and map boolean selects', () => {
@@ -25,6 +25,14 @@ test('late response cannot replace latest search data', () => {
   const old = begin(), newest = begin()
   assert.equal(old(), false)
   assert.equal(newest(), true)
+})
+
+test('table links accept absolute HTTP(S) profiles and reject non-web destinations', () => {
+  assert.equal(httpLink('https://space.bilibili.com/123'), 'https://space.bilibili.com/123')
+  assert.equal(httpLink('http://b23.tv/abc'), 'http://b23.tv/abc')
+  for (const href of [null, '//example.org/path', 'javascript:alert(1)', 'data:text/html,link', 'https://someone@example.org']) {
+    assert.equal(httpLink(href), null)
+  }
 })
 
 test('field groups retain every field and preserve the original field definitions', () => {

@@ -30,6 +30,11 @@ final class ChatFormatter {
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
     private static final Pattern URL = Pattern.compile("(?i)\\bhttps?://[^\\s]+");
     private static final Pattern PERSONAL_PLACEHOLDER = Pattern.compile("%[A-Za-z0-9_.:-]+%");
+    private static final String CREATOR_SLOT = "(?:\\{creator}|<creator>|%lc_creator_badge%)";
+    private static final Pattern CREATOR_TOKEN = Pattern.compile(CREATOR_SLOT, Pattern.CASE_INSENSITIVE);
+    private static final Pattern EMPTY_CREATOR = Pattern.compile(CREATOR_SLOT + "\\h*", Pattern.CASE_INSENSITIVE);
+    private static final String TAG_CONTENT = "[^<>'\"\\\\]|\\\\.|'[^'\\\\]*(?:\\\\.[^'\\\\]*)*'|\"[^\"\\\\]*(?:\\\\.[^\"\\\\]*)*\"";
+    private static final Pattern TAG_OR_PLAYER = Pattern.compile("\\\\.|<(?:" + TAG_CONTENT + ")*+>|\\{player}");
 
     private volatile List<FormatGroup> groups = List.of();
     private String itemPlaceholder = "[item]";
@@ -125,15 +130,16 @@ final class ChatFormatter {
         return result;
     }
 
-    Component formatChat(Player player, Component message) {
+    Component formatChat(Player player, Component message, Component creator) {
         Component title = appearance.cachedTitle(player);
         return formatLine(player, formatFor(player), player.getWorld().getName(), player.getName(),
-                player.displayName(), title, message);
+                player.displayName(), title, creator, message);
     }
 
     Component formatVirtualChat(String worldName, String name, Component message) {
         // A virtual speaker must not inherit the triggering player's placeholder values.
-        String template = PERSONAL_PLACEHOLDER.matcher(withDisplayTokens(titleTokens(defaultFormat()), Component.empty())).replaceAll("")
+        String template = PERSONAL_PLACEHOLDER.matcher(withCreatorToken(
+                        withDisplayTokens(titleTokens(defaultFormat()), Component.empty()), Component.empty())).replaceAll("")
                 .replace("{player}", MM.escapeTags(name))
                 .replace("{world_name}", MM.escapeTags(worldName));
         return MM.deserialize(template,
@@ -148,6 +154,22 @@ final class ChatFormatter {
                 .replace("{title}", "<title>");
     }
 
+    static String withCreatorToken(String template, Component badge) {
+        if (badge.equals(Component.empty())) return EMPTY_CREATOR.matcher(template).replaceAll("");
+        var explicit = CREATOR_TOKEN.matcher(template);
+        if (explicit.find()) return explicit.replaceAll("<creator>");
+
+        // Skip MiniMessage arguments such as "/msg {player}" when placing the badge by the visible name.
+        var slots = TAG_OR_PLAYER.matcher(template);
+        while (slots.find()) {
+            String slot = slots.group();
+            if (slot.equals("{player}") || slot.equalsIgnoreCase("<displayname>") || slot.equalsIgnoreCase("<player_name>")) {
+                return template.substring(0, slots.start()) + "<creator> " + template.substring(slots.start());
+            }
+        }
+        return template;
+    }
+
     String titleTokens(String template) {
         return template.replace(appearance.titlePlaceholder(), "{title}")
                 .replace(ChatAppearance.TITLE_PLACEHOLDER, "{title}")
@@ -156,11 +178,18 @@ final class ChatFormatter {
 
     Component formatLine(OfflinePlayer context, String template, String world, String name, Component displayName,
                          Component title, Component message) {
+        return formatLine(context, template, world, name, displayName, title, Component.empty(), message);
+    }
+
+    Component formatLine(OfflinePlayer context, String template, String world, String name, Component displayName,
+                         Component title, Component creator, Component message) {
         if (!appearance.showChatTitle()) title = Component.empty();
-        return render(context, withDisplayTokens(titleTokens(template), title),
+        String worldKey = context instanceof Player player ? player.getWorld().getKey().toString() : null;
+        return render(context, withCreatorToken(withDisplayTokens(titleTokens(template), title), creator),
                 Map.of("player", MM.escapeTags(name), "world_name", MM.escapeTags(world)),
-                Placeholder.component("world", appearance.world(world)),
+                Placeholder.component("world", appearance.world(world, worldKey)),
                 Placeholder.component("title", title),
+                Placeholder.component("creator", creator),
                 Placeholder.component("displayname", displayName),
                 Placeholder.component("message", message));
     }

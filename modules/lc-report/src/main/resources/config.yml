@@ -1,0 +1,3 @@
+recording:
+  enabled: true
+  max-concurrent: 4

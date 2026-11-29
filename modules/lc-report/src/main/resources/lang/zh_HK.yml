@@ -1,0 +1,22 @@
+prefix: "<#F4BB65>[檢舉]</#F4BB65> "
+gui:
+  players: "選擇被檢舉的玩家"
+  category: "檢舉 {player}"
+  empty: "目前沒有可檢舉的在線玩家"
+  previous: "上一頁"
+  next: "下一頁"
+  back: "返回玩家列表"
+category:
+  cheating: "作弊"
+  harassment: "騷擾或辱罵"
+  griefing: "惡意破壞"
+  scam: "欺詐"
+  other: "其他"
+submitted: "<prefix><green>檢舉已提交。"
+submitted-recording: "<prefix><green>檢舉已提交，正在錄製重播。"
+error:
+  offline: "<prefix><yellow>找不到該在線玩家。"
+  self: "<prefix><yellow>無法檢舉自己。"
+  duplicate: "<prefix><yellow>你剛檢舉過這位玩家，請等待處理。"
+  cooldown: "<prefix><yellow>提交檢舉過於頻密，請稍後再試。"
+  unavailable: "<prefix><red>檢舉暫時無法使用，請稍後再試。"

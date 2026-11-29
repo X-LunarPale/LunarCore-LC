@@ -2,6 +2,7 @@ package com.lunarboreal.chat;
 
 import com.lunarboreal.api.module.LcModule;
 import com.lunarboreal.api.service.BanService;
+import com.lunarboreal.api.service.CreatorBadgeService;
 import com.lunarboreal.api.service.EssentialsService;
 import com.lunarboreal.api.web.HttpException;
 import com.lunarboreal.api.web.WebPanel;
@@ -17,6 +18,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.permissions.PermissionDefault;
@@ -163,6 +165,15 @@ public final class ChatModule extends LcModule implements Listener {
         return store.cached(p.getUniqueId());
     }
 
+    Component creatorBadge(Player player, boolean interactive) {
+        CreatorBadgeService badges = creatorBadges();
+        return badges == null ? Component.empty() : badges.badge(player.getUniqueId(), interactive);
+    }
+
+    CreatorBadgeService creatorBadges() {
+        return api().services().get(CreatorBadgeService.class).orElse(null);
+    }
+
     Map<String, String> vars(Object... kv) {
         Map<String, String> m = new LinkedHashMap<>();
         for (int i = 0; i + 1 < kv.length; i += 2) m.put(String.valueOf(kv[i]), String.valueOf(kv[i + 1]));
@@ -220,7 +231,7 @@ public final class ChatModule extends LcModule implements Listener {
             display = ChatFormatter.MM.deserialize(prefix == null ? "" : prefix).append(ChatFormatter.nick(u.nick));
         }
         p.displayName(display);
-        if (config().getBoolean("tablist.enabled", true)) tablist.refresh();
+        tablist.requestRefresh();
     }
 
     void sendMentionSounds(List<Player> mentioned) {
@@ -258,6 +269,7 @@ public final class ChatModule extends LcModule implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
+        tablist.requestRefresh();
         loadUser(p, true);
         if (config().getBoolean("join-quit.enabled", true) && e.joinMessage() != null) {
             String silent = config().getString("join-quit.silent-permission", "lc.chat.silentjoin");
@@ -287,11 +299,17 @@ public final class ChatModule extends LcModule implements Listener {
             }
         }
         tablist.forget(p);
+        tablist.requestRefresh();
         nameplates.quit(p.getUniqueId());
         formatter.appearance.forget(p.getUniqueId());
         store.evict(p.getUniqueId());
         filter.forget(p.getUniqueId());
         for (ChatUser u : store.allCached()) if (p.getUniqueId().equals(u.lastMessaged)) u.lastMessaged = null;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        tablist.requestRefresh();
     }
 
     void sendMotd(CommandSender to) {

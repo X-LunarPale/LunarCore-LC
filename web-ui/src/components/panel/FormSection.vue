@@ -11,7 +11,7 @@ import FieldInput from './FieldInput.vue'
 import ChatAppearance from '../chat/ChatAppearance.vue'
 import { t } from '../../i18n'
 
-const props = defineProps({ section: Object, namespace: String, active: { type: Boolean, default: true } })
+const props = defineProps({ section: Object, namespace: String, active: { type: Boolean, default: true }, hideTitle: Boolean })
 const model = reactive({})
 const loading = ref(false)
 const saving = ref(false)
@@ -99,7 +99,7 @@ async function save() {
     const saved = JSON.stringify(model)
     const r = requireSuccess(await api.post(resolveEndpoint(props.section.saveEndpoint, props.namespace), body), t('保存失败'))
     baseline.value = saved
-    ElMessage.success(r?.message || t('已保存'))
+    ElMessage.success(t(r?.message || '已保存'))
   } catch (e) {
     saveError.value = { status: e.status, message: e.message }
   } finally { saving.value = false }
@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="form-surface" v-loading="loading" :aria-busy="loading || saving">
-    <header class="surface-header">
+    <header v-if="!hideTitle" class="surface-header">
       <h2><Icon name="sliders-horizontal" :size="15" />{{ t(section.title || '设置') }}</h2>
       <span v-if="dirty" class="dirty-state" role="status">{{ t('尚未保存') }}</span>
     </header>
@@ -148,6 +148,7 @@ onBeforeUnmount(() => {
       </div>
       <ChatAppearance v-if="hasAppearance" v-show="activeGroup === 'appearance'" :model="model" :disabled="!canSave || saving || loading" />
       <footer v-if="section.saveEndpoint" class="form-actions">
+        <span v-if="hideTitle && dirty" class="dirty-state action-dirty" role="status">{{ t('尚未保存') }}</span>
         <el-button @click="load" :disabled="saving"><Icon name="rotate-ccw" :size="14" />{{ t('重新加载') }}</el-button>
         <el-button v-if="canSave" type="primary" native-type="submit" :loading="saving" :disabled="!dirty || loading"><Icon name="save" :size="14" />{{ t(section.submitLabel || '保存设置') }}</el-button>
       </footer>
@@ -179,6 +180,7 @@ h2 :deep(svg) { flex: none; color: var(--lc-text-soft); }
 .field-wide { grid-column: 1 / -1; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 16px 0; margin-top: 24px; border-top: 1px solid var(--el-border-color-light); }
 .form-actions .el-button { margin: 0; gap: 6px; }
+.form-actions .action-dirty { margin-inline-end:auto; }
 @container (max-width: 520px) { .fields-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; } .form-actions { justify-content: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .form-surface :deep(*) { transition: none !important; animation: none !important; } }
 </style>

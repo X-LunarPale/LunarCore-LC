@@ -1,0 +1,7 @@
+id: creator
+name: 创作者认证
+version: '${version}'
+main: com.lunarboreal.creator.CreatorModule
+description: 游戏内提交创作者资料，审核通过后在聊天和 TAB 显示认证标识。
+authors: [LunarBoreal]
+depends: [chat]

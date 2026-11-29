@@ -52,7 +52,8 @@ final class BukkitChatListener implements Listener {
                     ? LegacyComponentSerializer.legacyAmpersand().deserialize(r.text()) : Component.text(r.text());
             List<Player> mentioned = new ArrayList<>();
             body = m.formatter.highlightMentions(body, r.text(), mentioned);
-            String legacy = LegacyComponentSerializer.legacySection().serialize(m.formatter.formatChat(p, body));
+            String legacy = LegacyComponentSerializer.legacySection().serialize(
+                    m.formatter.formatChat(p, body, m.creatorBadge(p, false)));
             e.setFormat(legacy.replace("%", "%%"));
             m.sendMentionSounds(mentioned);
         } else {

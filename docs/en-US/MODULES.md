@@ -19,6 +19,24 @@ On the Installed tab, wait for an enable, disable or reload operation to finish.
 
 After installing and enabling `lc-webui-effects.jar`, open **Visual effects** in the panel header. **Liquid Glass** and **Full motion** are off by default. Each setting applies to the current browser. The extra animations are disabled when the system requests reduced motion.
 
+## Creator Verification
+
+Update LunarCore, `lc-chat.jar` and `lc-creator.jar` from the same build. Set the hub NPC's click action to run `lc:renzheng` as the clicking player. Players can also use `/renzheng` or `/rz` to open the vanilla Minecraft form. They choose Douyin, Bilibili, Xiaohongshu or WeChat Channels, then enter their account name, public ID and official profile link.
+
+Players can enter their own badge text, such as `Producer Name`, on the application. Once approved, the purple badge appears in public chat and the TAB player list, and players can edit it with `/rz`. In chat, hover over the badge for account details or click it to visit the approved profile. Administrators can review applications and edit and preview each badge in **Creator verification**. Leaving the field empty uses the server default.
+
+For a third-party TAB plugin, add `%lc_creator_badge%` to its player name format. Use `%lc_chat_world_name%` for the world name and `%playerTitle_use%` for the PlayerTitle title. Use `{creator}` to place the badge in the LC chat module's TAB format.
+
+## Player Reports
+
+Update LunarCore and `lc-report.jar` from the same build. Add a [FlashbackServer](https://github.com/Zeffut/FlashbackServer) build compatible with your Paper version to `plugins/`, place `lc-report.jar` in `plugins/LunarCore/modules/`, and start the server.
+
+For Paper 26.3 build 238, the creator and report bundle includes `FlashbackServer-1.2.4-lc.1-paper26.3-b238.jar`. SimplyFlashback keeps its `/replay` command, and the bundled build uses `/flashbackserverreplay` for administration.
+
+Players use `/report` to open an in-game menu, select an online player, and choose a reason. Submitting a report starts recording the reported player and saves the replay after about 30 seconds. If the player disconnects early, the module tries to save what it has recorded. The report is saved even when recording is unavailable.
+
+Panel accounts with `report.review` can open **Player reports** to review entries and download `.zip` replays. With [Flashback](https://modrinth.com/mod/flashback) on the same Minecraft version, place the ZIP in `flashback/replays/` inside your game instance folder, then open it from the Flashback replay list.
+
 ## Removal
 
 Removal deletes only the JAR, keeping settings, databases and worlds. Remove dependent modules first. Basic commands cannot be removed through the market.

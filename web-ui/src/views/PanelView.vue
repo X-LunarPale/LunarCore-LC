@@ -22,6 +22,8 @@ const menuLoading = ref(false)
 const menuError = ref('')
 const signin = computed(() => panelKey.value === 'signin/signin')
 const teleport = computed(() => panelKey.value === 'teleport/teleport')
+const creator = computed(() => panelKey.value === 'creator/creator')
+const report = computed(() => route.params.ns === 'report')
 const overviewFirst = computed(() => signin.value || teleport.value)
 const signinFormPermissions = new Map([['config', 'signin.manage'], ['rewards', 'signin.rewards']])
 const sections = computed(() => (panel.value?.sections || []).filter(section => {
@@ -43,6 +45,7 @@ const groupByType = { form: 'settings', table: 'records', text: 'help' }
 function groupOf(section) {
   if (section === warps.value) return 'warps'
   if (signin.value && section.type === 'form' && section.loadEndpoint === 'rewards') return 'rewards'
+  if (creator.value && section.type === 'table' && section.endpoint === 'applications?status=pending') return 'pending'
   return groupByType[section.type] || 'overview'
 }
 
@@ -50,14 +53,15 @@ const groups = computed(() => {
   const definitions = {
     overview: { label: overviewFirst.value ? '概览' : '运行概览', icon: 'activity' },
     warps: { label: '传送点', icon: 'map-pin' },
-    records: { label: signin.value ? '签到记录' : '数据记录', icon: 'table-2' },
+    pending: { label: '待审核', icon: 'clipboard-check' },
+    records: { label: creator.value ? '认证记录' : report.value ? '举报记录' : signin.value ? '签到记录' : '数据记录', icon: 'table-2' },
     rewards: { label: '签到奖励', icon: 'award' },
-    settings: { label: '设置', icon: 'sliders-horizontal' },
+    settings: { label: creator.value ? '默认前缀' : '设置', icon: 'sliders-horizontal' },
     help: { label: '说明', icon: 'book-open' }
   }
   const order = overviewFirst.value
     ? ['overview', 'warps', 'records', 'rewards', 'settings', 'help']
-    : ['records', 'settings', 'overview', 'help']
+    : ['pending', 'records', 'settings', 'overview', 'help']
   return order.map(id => ({
     ...definitions[id],
     id,
@@ -142,8 +146,8 @@ async function refreshMenu() {
             <TableSection v-if="warpPreview" :section="warpPreview" :namespace="panel.namespace" :active="activeGroup === 'overview'" preview class="panel-section overview-list" />
           </template>
           <section v-for="(section, index) in group.sections" :key="sectionKey(section, index)" :style="spanStyle(section)" class="panel-section">
-            <TableSection v-if="section.type === 'table'" :section="section" :namespace="panel.namespace" :active="group.id === activeGroup" />
-            <FormSection v-else-if="section.type === 'form'" :section="section" :namespace="panel.namespace" :active="group.id === activeGroup" />
+            <TableSection v-if="section.type === 'table'" :section="section" :namespace="panel.namespace" :active="group.id === activeGroup" :stacked="creator || report" :hide-title="creator || report" />
+            <FormSection v-else-if="section.type === 'form'" :section="section" :namespace="panel.namespace" :active="group.id === activeGroup" :hide-title="creator" />
             <template v-else-if="section.type === 'iframe'">
               <h2 v-if="section.title" class="section-title">{{ t(section.title) }}</h2>
               <iframe v-if="group.id === activeGroup" :src="iframeSrc(section.url)" :title="t(section.title || '扩展视图')" :style="{ height: (section.height || 600) + 'px' }" class="frame" />

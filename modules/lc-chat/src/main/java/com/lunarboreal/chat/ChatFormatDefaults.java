@@ -37,7 +37,8 @@ final class ChatFormatDefaults {
             changed = true;
         }
         boolean customTab = legacyTab instanceof String || tab instanceof String template
-                && !template.equals(TabList.LEGACY_NAME_FORMAT) && !template.equals(TabList.DEFAULT_NAME_FORMAT);
+                && !template.equals(TabList.LEGACY_NAME_FORMAT) && !template.equals(TabList.PREVIOUS_NAME_FORMAT)
+                && !template.equals(TabList.DEFAULT_NAME_FORMAT);
         if ((customChat || customTab) && !config.contains("format.worlds.brackets", true)) {
             config.set("format.worlds.brackets", false);
             changed = true;

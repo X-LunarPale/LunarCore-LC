@@ -60,7 +60,7 @@ final class PaperChatListener implements Listener {
         List<Player> mentioned = new ArrayList<>();
         body = m.formatter.highlightMentions(body, r.text(), mentioned);
         e.message(body);
-        Component formatted = m.formatter.formatChat(p, body);
+        Component formatted = m.formatter.formatChat(p, body, m.creatorBadge(p, true));
         e.renderer(ChatRenderer.viewerUnaware((source, displayName, message) -> formatted));
         m.sendMentionSounds(mentioned);
         m.logChat(p, "public", r.text());

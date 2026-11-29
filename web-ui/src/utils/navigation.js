@@ -3,7 +3,7 @@ const definitions = [
   { id: 'server', title: '服务器', icon: 'server', keys: ['/console', '/server', 'performance', 'world', 'multiverse', 'terrain', 'motd'] },
   { id: 'players', title: '玩家服务', icon: 'users', keys: ['essentials', 'teleport', 'chat', 'titles', 'playertitle', 'scoreboard'] },
   { id: 'survival', title: '生存玩法', icon: 'compass', keys: ['economy', 'signin', 'land', 'journal', 'landmarks', 'vote'] },
-  { id: 'security', title: '安全', icon: 'shield-check', keys: ['ban', 'anticheat', 'antixray', 'qqauth'] },
+  { id: 'security', title: '安全', icon: 'shield-check', keys: ['ban', 'anticheat', 'report', 'antixray', 'qqauth'] },
   { id: 'system', title: '系统', icon: 'settings-2', keys: ['/modules', '/plugins', '/config', 'permissions', '/accounts', '/audit'] },
   { id: 'extensions', title: '扩展模块', icon: 'blocks', keys: [] }
 ]

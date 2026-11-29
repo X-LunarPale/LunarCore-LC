@@ -1,0 +1,120 @@
+diff --git a/core/src/main/java/dev/zeffut/flashbackserver/FlashbackServerPlugin.java b/core/src/main/java/dev/zeffut/flashbackserver/FlashbackServerPlugin.java
+index cac95b2..f486750 100644
+--- a/core/src/main/java/dev/zeffut/flashbackserver/FlashbackServerPlugin.java
++++ b/core/src/main/java/dev/zeffut/flashbackserver/FlashbackServerPlugin.java
+@@ -58,7 +58,7 @@ public final class FlashbackServerPlugin extends JavaPlugin {
+         getServer().getPluginManager().registerEvents(clips, this);
+         getServer().getPluginManager().registerEvents(
+             new ClipDeathListener(clips, autoClip), this);
+-        PluginCommand replayCmd = getCommand("replay");
++        PluginCommand replayCmd = getCommand("flashbackserverreplay");
+         replayCmd.setExecutor(
+             new ReplayCommand(
+                 manager,
+diff --git a/core/src/main/java/dev/zeffut/flashbackserver/capture/PacketCapture.java b/core/src/main/java/dev/zeffut/flashbackserver/capture/PacketCapture.java
+index 97beac5..bf65af7 100644
+--- a/core/src/main/java/dev/zeffut/flashbackserver/capture/PacketCapture.java
++++ b/core/src/main/java/dev/zeffut/flashbackserver/capture/PacketCapture.java
+@@ -34,7 +34,7 @@ import java.util.logging.Logger;
+  * {@code net.minecraft} type appears here.
+  */
+ public final class PacketCapture {
+-    private static final String RAW_HANDLER_NAME = "flashback_capture_raw";
++    private static final String RAW_HANDLER_NAME = "zeffut_flashback_capture_raw";
+     private static final String ENCODER = "encoder";
+     private static final Logger LOG = Logger.getLogger("FlashbackServer");
+
+@@ -51,7 +51,7 @@ public final class PacketCapture {
+
+     /**
+      * Adds {@code sink} to the player's sink list. If this is the first sink for that player,
+-     * installs the {@code flashback_capture_raw} duplex handler, which expands, filters and encodes
++     * installs the replay duplex handler, which expands, filters and encodes
+      * each outbound packet ONCE and fans the result out to every registered sink. Each sink call is
+      * individually guarded so a throwing sink cannot break others or the connection.
+      */
+@@ -116,7 +116,7 @@ public final class PacketCapture {
+
+     /**
+      * Removes ONLY the given {@code sink} from the player's sink list.
+-     * If the list becomes empty, removes the {@code flashback_capture_raw} handler from the pipeline
++     * If the list becomes empty, removes the replay handler from the pipeline
+      * and drops the map entry — the handler is torn down only when the last consumer leaves.
+      * Safe to call even if the player is no longer connected.
+      */
+diff --git a/core/src/main/java/dev/zeffut/flashbackserver/command/ReplayCommand.java b/core/src/main/java/dev/zeffut/flashbackserver/command/ReplayCommand.java
+index ee3fb6e..b57c827 100644
+--- a/core/src/main/java/dev/zeffut/flashbackserver/command/ReplayCommand.java
++++ b/core/src/main/java/dev/zeffut/flashbackserver/command/ReplayCommand.java
+@@ -14,13 +14,13 @@ import java.util.logging.Logger;
+
+ public final class ReplayCommand implements CommandExecutor {
+     private static final List<String> HELP_LINES = List.of(
+-            "/replay start players <player>   - start recording a player",
+-            "/replay stop players <player>    - stop & save a recording",
+-            "/replay clip arm <player>        - start a rolling clip buffer",
+-            "/replay clip disarm <player>     - stop the clip buffer",
+-            "/replay clip save <player>       - save the current clip",
+-            "/replay verify <file>            - decode-check a saved replay",
+-            "/replay help                     - this help"
++            "/flashbackserverreplay start players <player> - start recording a player",
++            "/flashbackserverreplay stop players <player> - stop & save a recording",
++            "/flashbackserverreplay clip arm <player> - start a rolling clip buffer",
++            "/flashbackserverreplay clip disarm <player> - stop the clip buffer",
++            "/flashbackserverreplay clip save <player> - save the current clip",
++            "/flashbackserverreplay verify <file> - decode-check a saved replay",
++            "/flashbackserverreplay help - this help"
+     );
+
+     private final RecordingManager manager;
+@@ -54,7 +54,7 @@ public final class ReplayCommand implements CommandExecutor {
+     @Override
+     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+         if (!sender.hasPermission("flashbackserver.replay")) {
+-            sender.sendMessage("You don't have permission to use /replay.");
++            sender.sendMessage("You don't have permission to use /flashbackserverreplay.");
+             return true;
+         }
+
+diff --git a/core/src/main/resources/config.yml b/core/src/main/resources/config.yml
+index 92abb36..93cb4f1 100644
+--- a/core/src/main/resources/config.yml
++++ b/core/src/main/resources/config.yml
+@@ -7,15 +7,15 @@ clips:
+   window-seconds: 30
+
+   # Automatically save a clip when an armed player dies.
+-  # Only players that have been armed via "/replay clip arm <player>" are affected.
++  # Only players that have been armed via "/flashbackserverreplay clip arm <player>" are affected.
+   # The clip is saved to plugins/FlashbackServer/clips/<name>-clip-N.flashback.
+   # Default: true
+   auto-clip-on-death: true
+
+ telemetry:
+-  # Anonymous, opt-out usage telemetry (no player data, no IPs). Set to false to disable.
++  # Set to true to opt in to anonymous usage telemetry (no player data, no IPs).
+   # Sent: server platform/version, plugin version, recording/clip counts & sizes, error class names.
+-  enabled: true
++  enabled: false
+   posthog:
+     # PostHog ingestion host. Use https://eu.i.posthog.com if your PostHog project is on EU Cloud.
+     host: "https://us.i.posthog.com"
+diff --git a/core/src/main/resources/plugin.yml b/core/src/main/resources/plugin.yml
+index b8ed3a3..3e2b017 100644
+--- a/core/src/main/resources/plugin.yml
++++ b/core/src/main/resources/plugin.yml
+@@ -6,11 +6,11 @@ folia-supported: true
+ authors: [Zeffut]
+ description: Server-side Flashback replay recording.
+ commands:
+-  replay:
++  flashbackserverreplay:
+     description: Control server-side Flashback recordings.
+-    usage: /replay <start|stop|clip|verify|help> ...
++    usage: /flashbackserverreplay <start|stop|clip|verify|help> ...
+     permission: flashbackserver.replay
+ permissions:
+   flashbackserver.replay:
+-    description: Use the /replay command (record, clip, verify).
++    description: Use /flashbackserverreplay (record, clip, verify).
+     default: op

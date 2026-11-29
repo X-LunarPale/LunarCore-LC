@@ -1,5 +1,7 @@
 package com.lunarboreal.api.web;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
@@ -41,6 +43,9 @@ public interface WebContext {
 
     /** 以 JSON 输出（Gson）。 */
     void json(Object value);
+
+    /** 下载磁盘文件。文件名使用 ASCII 字母、数字、点、下划线或连字符。 */
+    void sendDownload(Path path, String filename) throws IOException;
 
     /** 输出 {"ok":true,"message":message}。 */
     default void ok(String message) {

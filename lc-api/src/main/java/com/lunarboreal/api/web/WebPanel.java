@@ -125,7 +125,7 @@ public final class WebPanel {
     }
 
     /**
-     * @param type text | number | money | datetime(毫秒时间戳) | bool | player(UUID或名字，显示头像) | tag | duration(毫秒)
+     * @param type text | number | money | datetime(毫秒时间戳) | bool | player(UUID或名字，显示头像) | tag | duration(毫秒) | link(HTTP/HTTPS)
      */
     public record Column(String key, String label, String type, boolean sortable) {
         public Column(String key, String label, String type) { this(key, label, type, false); }
@@ -142,6 +142,7 @@ public final class WebPanel {
         private String permission;
         private String visibleWhenField;
         private List<String> visibleWhenValues;
+        private String downloadAs;
 
         public Action(String id, String label, String endpoint) {
             this.id = id;
@@ -150,6 +151,9 @@ public final class WebPanel {
         }
 
         public Action method(String m) { this.method = m; return this; }
+
+        /** GET 附件的下载文件名，可引用行字段（如 "{filename}"）。 */
+        public Action downloadAs(String filename) { this.downloadAs = filename; return this; }
 
         /** 执行前弹出确认框的文本。 */
         public Action confirm(String text) { this.confirm = text; return this; }
@@ -187,6 +191,9 @@ public final class WebPanel {
         private Double max;
         private Double step;
         private Boolean preview;
+        private Integer maxLength;
+        private String plainPreviewColor;
+        private String plainPreviewFallbackField;
 
         /**
          * @param type text | number | bool | select | textarea | password | player | duration("1d2h"格式) | datetime | code(yaml/json 编辑器)
@@ -219,6 +226,15 @@ public final class WebPanel {
 
         /** 明确指定是否显示 Minecraft 文本预览。 */
         public Field preview(boolean enabled) { this.preview = enabled; return this; }
+
+        /** 文本输入长度上限，不替代服务端校验。 */
+        public Field maxLength(int value) { this.maxLength = value; return this; }
+
+        /** 使用固定颜色预览纯文本。 */
+        public Field plainPreviewColor(String color) { this.plainPreviewColor = color; return this; }
+
+        /** 输入为空时，用该行对应的值预览。 */
+        public Field plainPreviewFallbackField(String key) { this.plainPreviewFallbackField = key; return this; }
     }
 
     public record Option(String value, String label) {}

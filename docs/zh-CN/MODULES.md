@@ -19,6 +19,24 @@
 
 安装并启用 `lc-webui-effects.jar` 后，在面板顶部的“外观效果”菜单分别开启“液态玻璃”和“全动效”。两项默认关闭，选择保存在当前浏览器。系统开启“减少动态效果”时会停用新增动效。
 
+## 创作者认证
+
+将同一次构建的核心、`lc-chat.jar` 和 `lc-creator.jar` 一起更新。把主城 NPC 的点击动作设为以点击者的身份执行 `lc:renzheng`，玩家点击 NPC 即可打开原版游戏表单，也可直接使用 `/renzheng` 或 `/rz`。玩家选择抖音、哔哩哔哩、小红书或微信视频号，再填写平台账号名、公开 ID 和官方主页链接。
+
+申请时可选填自己的前缀，例如 `producerP名`。通过后，玩家的公开聊天和 TAB 显示紫色前缀，玩家也可用 `/rz` 修改。在聊天中把光标放在标识上可查看账号资料，点击可打开主页。管理员在面板的“创作者认证”中审核，并可逐条修改和预览前缀。留空时显示服务器的默认前缀。
+
+使用第三方 TAB 插件时，将 `%lc_creator_badge%` 加到该插件的玩家名格式中。世界名可用 `%lc_chat_world_name%`，PlayerTitle 称号可用 `%playerTitle_use%`。使用 LC 聊天的玩家列表时可在格式中用 `{creator}` 指定认证前缀的位置。
+
+## 玩家举报
+
+将同一次构建的核心与 `lc-report.jar` 一起更新。把兼容当前 Paper 版本的 [FlashbackServer](https://github.com/Zeffut/FlashbackServer) 放入 `plugins/`，把 `lc-report.jar` 放入 `plugins/LunarCore/modules/`，然后启动服务器。
+
+Paper 26.3 build 238 可使用创作者与举报构建包所附的 `FlashbackServer-1.2.4-lc.1-paper26.3-b238.jar`。已安装 SimplyFlashback 时可保留它的 `/replay`，兼容版的管理命令为 `/flashbackserverreplay`。
+
+玩家用 `/report` 打开游戏内菜单，选择在线玩家和举报原因。提交时开始录制被举报者，约 30 秒后保存回放。被举报者中途退出时会尝试保存已录制的部分。录制不可用时，举报记录仍会保留。
+
+有 `report.review` 权限的面板账号可在“玩家举报”中查看记录并下载 `.zip`。在同版本的 Minecraft 客户端安装 [Flashback](https://modrinth.com/mod/flashback)，将压缩包原样放入该游戏实例的 `flashback/replays/` 目录，再从 Flashback 回放列表中打开。
+
 ## 卸载
 
 卸载只移除 JAR，不删除模块配置、数据库和世界。仍被其他模块依赖时，需先卸载依赖者。基础命令不能在市场卸载。

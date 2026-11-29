@@ -1,0 +1,22 @@
+prefix: "<#F4BB65>[Report]</#F4BB65> "
+gui:
+  players: "Select a player to report"
+  category: "Report {player}"
+  empty: "No online players to report"
+  previous: "Previous page"
+  next: "Next page"
+  back: "Back to player list"
+category:
+  cheating: "Cheating"
+  harassment: "Harassment or abuse"
+  griefing: "Griefing"
+  scam: "Scamming"
+  other: "Other"
+submitted: "<prefix><green>Your report was submitted."
+submitted-recording: "<prefix><green>Your report was submitted. Recording a replay."
+error:
+  offline: "<prefix><yellow>That player is not available."
+  self: "<prefix><yellow>You cannot report yourself."
+  duplicate: "<prefix><yellow>You recently reported this player. Please wait for a review."
+  cooldown: "<prefix><yellow>You are submitting reports too quickly. Try again shortly."
+  unavailable: "<prefix><red>Reports are temporarily unavailable. Try again shortly."

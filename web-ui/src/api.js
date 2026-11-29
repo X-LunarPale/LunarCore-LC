@@ -33,7 +33,8 @@ export class ApiError extends Error {
 }
 
 export async function request(method, path, body, options = {}) {
-  const headers = { Accept: 'application/json' }
+  const attachment = options.responseType === 'attachment'
+  const headers = { Accept: attachment ? 'application/octet-stream, application/json' : 'application/json' }
   const token = tokenGetter()
   if (token) headers.Authorization = 'Bearer ' + token
   let payload
@@ -61,9 +62,20 @@ export async function request(method, path, body, options = {}) {
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     res = await fetch(target.href, { method, headers, body: payload, redirect: 'error', signal: controller.signal })
+    if (attachment && res.ok) {
+      if (!/^attachment(?:\s*;|$)/i.test(res.headers.get('Content-Disposition') || '')) {
+        throw new ApiError(res.status, t('下载响应格式错误'))
+      }
+      // The usual API timeout covers the response headers. A replay may take longer to transfer.
+      clearTimeout(timer)
+      return await res.blob()
+    }
     text = await res.text()
   } catch (e) {
-    if (controller.signal.aborted) throw new ApiError(0, t('请求超时，操作结果可能尚未确认，请刷新核对后再重试'))
+    if (e instanceof ApiError) throw e
+    if (controller.signal.aborted) {
+      throw new ApiError(0, t(attachment ? '下载超时，请重试' : '请求超时，操作结果可能尚未确认，请刷新核对后再重试'))
+    }
     throw new ApiError(0, t('无法连接到服务器：{error}', { error: e.message }))
   } finally {
     clearTimeout(timer)
@@ -83,6 +95,21 @@ export async function request(method, path, body, options = {}) {
     throw new ApiError(res.status, msg, data)
   }
   return data
+}
+
+export async function downloadFile(path, filename, query) {
+  const blob = await request('GET', path, null, { query, responseType: 'attachment' })
+  const blobUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = filename
+  try {
+    document.body.append(link)
+    link.click()
+  } finally {
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+  }
 }
 
 export const api = {

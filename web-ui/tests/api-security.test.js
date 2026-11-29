@@ -77,3 +77,37 @@ test('request timeout aborts a stalled response body without retrying mutations'
   await assert.rejects(request('POST', '/api/console/exec', { command: 'test' }, { timeoutMs: 10 }), /请求超时.*核对/)
   assert.equal(calls, 1)
 })
+
+test('attachment downloads retain session auth and allow the file body to outlast the API timeout', async context => {
+  setAuthHooks(() => 'reviewer-token', () => {})
+  const replay = new Blob(['replay bytes'], { type: 'application/octet-stream' })
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://panel.example/api/ext/report/reports/id/replay')
+    assert.equal(options.headers.Authorization, 'Bearer reviewer-token')
+    assert.equal(options.redirect, 'error')
+    return {
+      ok: true,
+      headers: new Headers({ 'Content-Disposition': 'attachment; filename="report.zip"' }),
+      blob: async () => {
+        await new Promise(resolve => setTimeout(resolve, 30))
+        assert.equal(options.signal.aborted, false)
+        return replay
+      }
+    }
+  })
+  assert.equal(await request('GET', '/api/ext/report/reports/id/replay', null, {
+    responseType: 'attachment', timeoutMs: 10
+  }), replay)
+  await assert.rejects(request('GET', 'https://outside.example/replay', null, {
+    responseType: 'attachment'
+  }), /禁止请求外部接口地址/)
+})
+
+test('attachment failures show server errors and reject non-attachment successes', async context => {
+  let response = new Response('{"error":"回放文件不存在"}', { status: 404 })
+  context.mock.method(globalThis, 'fetch', async () => response)
+  const fetchReplay = () => request('GET', '/api/ext/report/reports/id/replay', null, { responseType: 'attachment' })
+  await assert.rejects(fetchReplay(), error => error.status === 404 && error.message === '回放文件不存在')
+  response = new Response('<html>Panel</html>')
+  await assert.rejects(fetchReplay(), /下载响应格式错误/)
+})

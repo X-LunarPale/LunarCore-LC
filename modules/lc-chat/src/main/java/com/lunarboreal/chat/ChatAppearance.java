@@ -64,8 +64,12 @@ final class ChatAppearance {
     }
 
     Component world(String world) {
+        return world(world, null);
+    }
+
+    Component world(String world, String key) {
         Settings current = settings;
-        WorldLabel label = worldLabel(current, world, null);
+        WorldLabel label = worldLabel(current, world, key);
         String name = label == null ? world : label.name();
         Component result = Component.text(current.brackets() ? "[" + name + "]" : name);
         TextColor color = color(label == null ? current.color() : label.color());

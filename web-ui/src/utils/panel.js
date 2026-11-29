@@ -41,6 +41,16 @@ export function panelEnum(value, labels) {
   return labels && Object.hasOwn(labels, String(value)) ? t(labels[String(value)]) : value
 }
 
+export function httpLink(value) {
+  if (typeof value !== 'string') return null
+  try {
+    const url = new URL(value)
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null
+  } catch {
+    return null
+  }
+}
+
 export function rowActionVisible(action, row) {
   return !action.visibleWhenField || (Array.isArray(action.visibleWhenValues) &&
     action.visibleWhenValues.includes(String(row?.[action.visibleWhenField])))

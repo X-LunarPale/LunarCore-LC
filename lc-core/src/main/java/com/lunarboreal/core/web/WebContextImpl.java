@@ -7,6 +7,9 @@ import io.javalin.http.Context;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -76,6 +79,20 @@ final class WebContextImpl implements WebContext {
     @Override
     public void json(Object value) {
         ctx.header("Cache-Control", "no-store").contentType("application/json; charset=utf-8").result(Json.GSON.toJson(value));
+    }
+
+    @Override
+    public void sendDownload(Path path, String filename) throws IOException {
+        if (filename == null || !filename.matches("[A-Za-z0-9._-]+")) {
+            throw new IllegalArgumentException("无效的下载文件名");
+        }
+        long size = Files.size(path);
+        var stream = Files.newInputStream(path);
+        ctx.contentType("application/octet-stream")
+                .header("Content-Disposition", "attachment; filename=\"" + filename + "\"")
+                .header("Content-Length", Long.toString(size))
+                .header("Cache-Control", "no-store")
+                .result(stream);
     }
 
     void image(byte[] bytes, String contentType) {
