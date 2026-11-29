@@ -20,13 +20,14 @@ final class TabList {
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder().character('&').hexColors().useUnusualXRepeatedCharacterHexFormat().build();
     private static final class View {
         Component originalName, originalHeader, originalFooter, lastName, lastHeader, lastFooter;
-        Component lastTitle, lastBadge;
-        boolean nameOwned, headerOwned, footerOwned, nameBlocked, headerBlocked, footerBlocked;
+        Component desiredName, lastTitle, lastBadge;
+        boolean nameOwned, headerOwned, footerOwned, headerBlocked, footerBlocked;
     }
     private final ChatModule module;
     private final Map<UUID, View> previous = new HashMap<>();
     private BukkitTask task;
     private BukkitTask appearanceTask;
+    private BukkitTask queuedRefresh;
     record NameColor(String permission, int priority, TextColor color) {}
     private List<NameColor> nameColors = List.of();
     TabList(ChatModule module) { this.module=module; }
@@ -47,7 +48,7 @@ final class TabList {
         boolean titles = needsTitles(module.config());
         boolean enabled = module.config().getBoolean("tablist.enabled", true);
         if (titles || enabled) {
-            refreshAppearance(titles, enabled);
+            refreshAppearance(titles, false);
             appearanceTask = module.runTaskTimer(() -> refreshAppearance(titles, enabled), 20L, 20L);
         }
         if (!enabled) return;
@@ -57,12 +58,28 @@ final class TabList {
     void stop() {
         if(task!=null){task.cancel();task=null;}
         if(appearanceTask!=null){appearanceTask.cancel();appearanceTask=null;}
+        if (queuedRefresh != null) {
+            queuedRefresh.cancel();
+            queuedRefresh = null;
+        }
         for(Player p:Bukkit.getOnlinePlayers())restore(p);
         previous.clear();
         module.formatter.appearance.clear();
     }
+
+    void requestRefresh() {
+        if (task == null || queuedRefresh != null) return;
+        queuedRefresh = module.runTask(() -> {
+            queuedRefresh = null;
+            refresh();
+        });
+    }
+
     void forget(Player p){restore(p);previous.remove(p.getUniqueId());}
     static boolean stillOwns(Component current,Component last,boolean owned){return owned&&Objects.equals(current,last);}
+    static boolean defaultListName(Component current, String username) {
+        return current == null || username.equals(ChatFormatter.plain(current));
+    }
     private void restore(Player p){
         View v=previous.get(p.getUniqueId());if(v==null)return;
         if(stillOwns(p.playerListName(),v.lastName,v.nameOwned))p.playerListName(v.originalName);
@@ -86,10 +103,8 @@ final class TabList {
         for(Player p:Bukkit.getOnlinePlayers()){
             online.add(p.getUniqueId());
             if(foreign){restore(p);previous.remove(p.getUniqueId());continue;}
-            View v=previous.computeIfAbsent(p.getUniqueId(),ignored->{View created=new View();created.originalName=p.playerListName();created.originalHeader=empty(p.playerListHeader());created.originalFooter=empty(p.playerListFooter());
-                created.nameBlocked=created.originalName!=null&&!created.originalName.equals(Component.text(p.getName()));
+            View v=previous.computeIfAbsent(p.getUniqueId(),ignored->{View created=new View();created.originalHeader=empty(p.playerListHeader());created.originalFooter=empty(p.playerListFooter());
                 created.headerBlocked=!created.originalHeader.equals(Component.empty());created.footerBlocked=!created.originalFooter.equals(Component.empty());return created;});
-            if(v.nameOwned&&!Objects.equals(p.playerListName(),v.lastName)){v.nameOwned=false;v.nameBlocked=true;}
             if(v.headerOwned&&!empty(p.playerListHeader()).equals(v.lastHeader)){v.headerOwned=false;v.headerBlocked=true;}
             if(v.footerOwned&&!empty(p.playerListFooter()).equals(v.lastFooter)){v.footerOwned=false;v.footerBlocked=true;}
             Map<String,String>vars=module.vars("player",p.getName(),"world_name",ChatFormatter.MM.escapeTags(p.getWorld().getName()),"ping",p.getPing(),"online",Bukkit.getOnlinePlayers().size(),"max_players",Bukkit.getMaxPlayers(),"tps",String.format(Locale.ROOT,"%.2f",Math.min(20,tps)),"mspt",String.format(Locale.ROOT,"%.2f",mspt));
@@ -100,13 +115,22 @@ final class TabList {
             Component nextF=v.footerBlocked?empty(p.playerListFooter()):render(p,footer,vars,display,titleTag,world);
             if(!v.headerBlocked){v.lastHeader=nextH;v.headerOwned=true;}if(!v.footerBlocked){v.lastFooter=nextF;v.footerOwned=true;}
             if(!nextH.equals(empty(p.playerListHeader()))||!nextF.equals(empty(p.playerListFooter())))p.sendPlayerListHeaderAndFooter(nextH,nextF);
-            if(!v.nameBlocked&&name!=null&&!name.isBlank()){
+            if (name != null && !name.isBlank()) {
+                Component current = p.playerListName();
+                v.nameOwned = stillOwns(current, v.lastName, v.nameOwned);
+                if (!v.nameOwned && !defaultListName(current, p.getName())) continue;
                 Component badge = badge(badges, p.getUniqueId());
                 String template = nameTemplate(module.formatter.titleTokens(name), title, badge);
                 Component desired = render(p, template, vars, display, titleTag, world, playerTag,
                         Placeholder.component("creator", badge));
-                if(!Objects.equals(desired,p.playerListName()))p.playerListName(desired);
-                v.lastName=desired;v.nameOwned=true;
+                if (!v.nameOwned) v.originalName = current;
+                if (!v.nameOwned || !Objects.equals(v.desiredName, desired)) {
+                    if (!Objects.equals(desired, current)) p.playerListName(desired);
+                    // The server can normalize the Component before returning it.
+                    v.lastName = p.playerListName();
+                    v.desiredName = desired;
+                }
+                v.nameOwned = true;
                 v.lastBadge = badge;
             }
         }
@@ -132,20 +156,32 @@ final class TabList {
         return module.formatter.appearance.cachedTitle(p);
     }
     private void refreshAppearance(boolean titles, boolean tabEnabled) {
-        CreatorBadgeService badges = tabEnabled && !previous.isEmpty() ? module.creatorBadges() : null;
+        boolean rendersTab = tabEnabled && !externalProvider();
+        String template = rendersTab ? nameFormat(module.config()) : "";
+        boolean rendersNames = template != null && !template.isBlank();
+        CreatorBadgeService badges = rendersNames ? module.creatorBadges() : null;
         boolean changed = false;
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (titles) {
                 module.formatter.appearance.refresh(player, token -> module.api().placeholders().apply(player, token));
             }
+            if (!rendersTab) continue;
             View view = previous.get(player.getUniqueId());
-            if (view == null) continue;
-            if (!Objects.equals(view.lastTitle, currentTitle(player))
-                    || (view.nameOwned && !Objects.equals(view.lastBadge, badge(badges, player.getUniqueId())))) {
+            if (view == null || !Objects.equals(view.lastTitle, currentTitle(player))) {
                 changed = true;
+                continue;
+            }
+            if (rendersNames) {
+                Component current = player.playerListName();
+                if (view.nameOwned) {
+                    changed |= !Objects.equals(current, view.lastName)
+                            || !Objects.equals(view.lastBadge, badge(badges, player.getUniqueId()));
+                } else {
+                    changed |= defaultListName(current, player.getName());
+                }
             }
         }
-        if (changed) refresh();
+        if (changed || tabEnabled && !rendersTab && !previous.isEmpty()) refresh();
     }
     private static Component badge(CreatorBadgeService badges, UUID playerId) {
         return badges == null ? Component.empty() : badges.badge(playerId, false);

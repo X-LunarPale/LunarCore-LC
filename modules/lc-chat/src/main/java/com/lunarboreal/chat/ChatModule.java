@@ -231,7 +231,7 @@ public final class ChatModule extends LcModule implements Listener {
             display = ChatFormatter.MM.deserialize(prefix == null ? "" : prefix).append(ChatFormatter.nick(u.nick));
         }
         p.displayName(display);
-        if (config().getBoolean("tablist.enabled", true)) tablist.refresh();
+        tablist.requestRefresh();
     }
 
     void sendMentionSounds(List<Player> mentioned) {
@@ -269,6 +269,7 @@ public final class ChatModule extends LcModule implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
+        tablist.requestRefresh();
         loadUser(p, true);
         if (config().getBoolean("join-quit.enabled", true) && e.joinMessage() != null) {
             String silent = config().getString("join-quit.silent-permission", "lc.chat.silentjoin");
@@ -298,6 +299,7 @@ public final class ChatModule extends LcModule implements Listener {
             }
         }
         tablist.forget(p);
+        tablist.requestRefresh();
         nameplates.quit(p.getUniqueId());
         formatter.appearance.forget(p.getUniqueId());
         store.evict(p.getUniqueId());
@@ -305,9 +307,9 @@ public final class ChatModule extends LcModule implements Listener {
         for (ChatUser u : store.allCached()) if (p.getUniqueId().equals(u.lastMessaged)) u.lastMessaged = null;
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        if (config().getBoolean("tablist.enabled", true)) tablist.refresh();
+        tablist.requestRefresh();
     }
 
     void sendMotd(CommandSender to) {

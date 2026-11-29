@@ -103,6 +103,13 @@ class TabListTest {
         assertFalse(TabList.stillOwns(ours,ours,false));
         assertTrue(TabList.stillOwns(null,null,true));
     }
+    @Test void aBareNameCanBeReformattedEvenWhenAnotherPluginStyledIt() {
+        assertTrue(TabList.defaultListName(null, "Steve"));
+        assertTrue(TabList.defaultListName(Component.text("Steve"), "Steve"));
+        assertTrue(TabList.defaultListName(Component.text("Steve", NamedTextColor.AQUA), "Steve"));
+        assertTrue(TabList.defaultListName(Component.empty().append(Component.text("Steve")), "Steve"));
+        assertFalse(TabList.defaultListName(Component.text("[Other plugin] Steve"), "Steve"));
+    }
     @Test void permissionNameColorsSelectHighestPriorityWithoutAddingPrefixes() {
         var config=new org.bukkit.configuration.file.YamlConfiguration();
         config.set("vip.permission","lc.chat.format.vip");
