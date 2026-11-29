@@ -31,6 +31,8 @@ For a third-party TAB plugin, add `%lc_creator_badge%` to its player name format
 
 Update LunarCore and `lc-report.jar` from the same build. Add a [FlashbackServer](https://github.com/Zeffut/FlashbackServer) build compatible with your Paper version to `plugins/`, place `lc-report.jar` in `plugins/LunarCore/modules/`, and start the server.
 
+For Paper 26.3 build 238, the creator and report bundle includes `FlashbackServer-1.2.4-lc.1-paper26.3-b238.jar`. SimplyFlashback keeps its `/replay` command, and the bundled build uses `/flashbackserverreplay` for administration.
+
 Players use `/report` to open an in-game menu, select an online player, and choose a reason. Submitting a report starts recording the reported player and saves the replay after about 30 seconds. If the player disconnects early, the module tries to save what it has recorded. The report is saved even when recording is unavailable.
 
 Panel accounts with `report.review` can open **Player reports** to review entries and download `.zip` replays. With [Flashback](https://modrinth.com/mod/flashback) on the same Minecraft version, place the ZIP in `flashback/replays/` inside your game instance folder, then open it from the Flashback replay list.

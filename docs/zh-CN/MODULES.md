@@ -31,6 +31,8 @@
 
 将同一次构建的核心与 `lc-report.jar` 一起更新。把兼容当前 Paper 版本的 [FlashbackServer](https://github.com/Zeffut/FlashbackServer) 放入 `plugins/`，把 `lc-report.jar` 放入 `plugins/LunarCore/modules/`，然后启动服务器。
 
+Paper 26.3 build 238 可使用创作者与举报构建包所附的 `FlashbackServer-1.2.4-lc.1-paper26.3-b238.jar`。已安装 SimplyFlashback 时可保留它的 `/replay`，兼容版的管理命令为 `/flashbackserverreplay`。
+
 玩家用 `/report` 打开游戏内菜单，选择在线玩家和举报原因。提交时开始录制被举报者，约 30 秒后保存回放。被举报者中途退出时会尝试保存已录制的部分。录制不可用时，举报记录仍会保留。
 
 有 `report.review` 权限的面板账号可在“玩家举报”中查看记录并下载 `.zip`。在同版本的 Minecraft 客户端安装 [Flashback](https://modrinth.com/mod/flashback)，将压缩包原样放入该游戏实例的 `flashback/replays/` 目录，再从 Flashback 回放列表中打开。
