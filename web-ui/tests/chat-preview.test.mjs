@@ -50,3 +50,15 @@ test('nameplate preview keeps the title above the literal player name independen
     assert.equal(plain(chatPreview('{title} {player}', { title })), 'Steve')
   }
 })
+
+test('creator slots render in purple and disappear for unverified players', () => {
+  for (const slot of ['{creator}', '<creator>', '%lc_creator_badge%']) {
+    const format = `{world} ${slot} {player}`
+    const preview = chatPreview(format, { creator: '[认证创作者]' })
+    assert.equal(plain(preview), 'world [认证创作者] Steve')
+    assert.equal(parseMinecraftText(preview).segments.find(segment => segment.text === '[认证创作者]').style.color, '#b084ff')
+    assert.equal(plain(chatPreview(format)), 'world Steve')
+  }
+  const legacy = "<click:suggest_command:'/msg {player} '><displayname></click> <message>"
+  assert.equal(plain(chatPreview(legacy, { creator: '[创作者]', message: '你好' })), '[创作者] Steve 你好')
+})

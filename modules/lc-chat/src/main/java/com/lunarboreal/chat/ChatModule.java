@@ -2,6 +2,7 @@ package com.lunarboreal.chat;
 
 import com.lunarboreal.api.module.LcModule;
 import com.lunarboreal.api.service.BanService;
+import com.lunarboreal.api.service.CreatorBadgeService;
 import com.lunarboreal.api.service.EssentialsService;
 import com.lunarboreal.api.web.HttpException;
 import com.lunarboreal.api.web.WebPanel;
@@ -17,6 +18,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.permissions.PermissionDefault;
@@ -163,6 +165,15 @@ public final class ChatModule extends LcModule implements Listener {
         return store.cached(p.getUniqueId());
     }
 
+    Component creatorBadge(Player player, boolean interactive) {
+        CreatorBadgeService badges = creatorBadges();
+        return badges == null ? Component.empty() : badges.badge(player.getUniqueId(), interactive);
+    }
+
+    CreatorBadgeService creatorBadges() {
+        return api().services().get(CreatorBadgeService.class).orElse(null);
+    }
+
     Map<String, String> vars(Object... kv) {
         Map<String, String> m = new LinkedHashMap<>();
         for (int i = 0; i + 1 < kv.length; i += 2) m.put(String.valueOf(kv[i]), String.valueOf(kv[i + 1]));
@@ -292,6 +303,11 @@ public final class ChatModule extends LcModule implements Listener {
         store.evict(p.getUniqueId());
         filter.forget(p.getUniqueId());
         for (ChatUser u : store.allCached()) if (p.getUniqueId().equals(u.lastMessaged)) u.lastMessaged = null;
+    }
+
+    @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        if (config().getBoolean("tablist.enabled", true)) tablist.refresh();
     }
 
     void sendMotd(CommandSender to) {

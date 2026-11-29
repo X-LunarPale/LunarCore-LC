@@ -55,7 +55,7 @@ function mount(context, values = {}) {
   })
   const app = renderer.createApp(component, { model })
   const stub = { setup: (_, { slots }) => () => vue.h('stub-control', slots.default?.()) }
-  for (const name of ['el-button', 'el-input', 'el-color-picker', 'el-tooltip', 'el-select', 'el-option']) app.component(name, stub)
+  for (const name of ['el-button', 'el-input', 'el-color-picker', 'el-tooltip', 'el-select', 'el-option', 'el-switch']) app.component(name, stub)
   app.component('Icon', { render: () => null })
   const root = { children: [] }
   app.mount(root)

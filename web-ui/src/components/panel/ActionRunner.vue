@@ -85,12 +85,12 @@ async function execute(action, row, values) {
     requireSuccess(res)
     const msg = res && typeof res === 'object' ? res.message : null
     dlg.error = ''
-    ElMessage.success(msg || t('{label} 成功', { label: t(action.label) }))
+    ElMessage.success(msg ? t(msg) : t('{label} 成功', { label: t(action.label) }))
     emit('done', res)
     return true
   } catch (e) {
-    dlg.error = e.message
-    ElMessage.error(e.message)
+    dlg.error = t(e.message)
+    ElMessage.error(dlg.error)
     return false
   }
 }

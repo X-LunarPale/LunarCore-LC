@@ -16,6 +16,7 @@ val modules = listOf(
     "lc-essentials",
     "lc-teleport",
     "lc-chat",
+    "lc-creator",
     "lc-titles",
     "lc-scoreboard",
     "lc-permissions",

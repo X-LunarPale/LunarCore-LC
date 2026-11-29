@@ -1,8 +1,10 @@
 package com.lunarboreal.chat;
 
+import com.lunarboreal.api.service.CreatorBadgeService;
 import org.junit.jupiter.api.Test;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -51,9 +53,9 @@ class TabListTest {
     }
     @Test void newTabDefaultsIncludeTitlesAndUnusedTitlesNeedNoPolling() {
         var config=new org.bukkit.configuration.file.YamlConfiguration();
-        assertEquals("{world} {title} {player}",TabList.nameFormat(config));
-        config.addDefault("tablist.player-name-format","{world} {title} {player}");
-        assertEquals("{world} {title} {player}",TabList.nameFormat(config));
+        assertEquals("{world} {title} {creator} {player}",TabList.nameFormat(config));
+        config.addDefault("tablist.player-name-format","{world} {title} {creator} {player}");
+        assertEquals("{world} {title} {creator} {player}",TabList.nameFormat(config));
         config.set("format.title.enabled",false);
         assertTrue(TabList.needsTitles(config));
         config.set("tablist.show-current-title",false);
@@ -68,6 +70,24 @@ class TabListTest {
         config.set("tablist.enabled",false);
         config.set("tablist.show-current-title",true);
         assertFalse(TabList.needsTitles(config));
+    }
+    @Test void tabShowsWorldTitleAndPlainBadgeBeforeName() {
+        Component title = Component.text("[旅行者]", NamedTextColor.GOLD);
+        Component badge = Component.text("[认证]", CreatorBadgeService.COLOR);
+        for (String template : java.util.List.of(TabList.DEFAULT_NAME_FORMAT, "{world} {title} {player}",
+                "{world} {title} %lc_creator_badge% {player}")) {
+            String resolved = ChatFormatter.withDisplayTokens(TabList.nameTemplate(template, title, badge), title);
+            Component output = ChatFormatter.MM.deserialize(resolved,
+                    Placeholder.component("world", Component.text("[生存]", NamedTextColor.GREEN)),
+                    Placeholder.component("title", title), Placeholder.component("creator", badge),
+                    Placeholder.component("player_name", Component.text("Steve")));
+            assertEquals("[生存] [旅行者] [认证] Steve", ChatFormatter.plain(output));
+            String serialized = ChatFormatter.MM.serialize(output);
+            assertTrue(serialized.toLowerCase(java.util.Locale.ROOT).contains("#b084ff"), serialized);
+            assertFalse(serialized.contains("<click:"));
+            assertFalse(serialized.contains("<hover:"));
+            assertEquals("{world} {title} <player_name>", TabList.nameTemplate(template, title, Component.empty()));
+        }
     }
     @Test void removesEmptyLcTitlePlaceholders() {
         for (String token : java.util.List.of("titles_title", "playertitle_current")) {

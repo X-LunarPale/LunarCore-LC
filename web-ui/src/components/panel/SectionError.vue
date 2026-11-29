@@ -6,7 +6,7 @@ defineProps({ error: { type: Object, default: null } })
 <template>
   <div v-if="error" class="section-error" role="alert">
     <Icon class="error-icon" :name="error.status === 403 ? 'lock-keyhole' : 'circle-alert'" :size="16" />
-    <span>{{ error.status === 403 ? t('请联系管理员为当前账号分配所需权限。') : error.message || t('内容加载或操作未完成') }}</span>
+    <span>{{ error.status === 403 ? t('请联系管理员为当前账号分配所需权限。') : t(error.message || '内容加载或操作未完成') }}</span>
   </div>
 </template>
 

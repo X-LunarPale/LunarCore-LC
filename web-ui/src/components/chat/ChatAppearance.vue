@@ -6,6 +6,7 @@ import { t } from '../../i18n'
 
 const props = defineProps({ model: { type: Object, required: true }, disabled: Boolean })
 const player = ref('Steve'), title = ref('&6[旅行者]'), message = ref('大家好，今天一起探险吗？'), selected = ref('')
+const showCreator = ref(false)
 const rows = computed(() => Array.isArray(props.model.worldAliases) ? props.model.worldAliases : [])
 watch(() => rows.value.map(row => row.world), values => { if (!values.includes(selected.value)) selected.value = values[0] || '' }, { immediate: true })
 const current = computed(() => rows.value.find(row => row.world === selected.value))
@@ -14,7 +15,8 @@ function remove(index) { props.model.worldAliases = rows.value.filter((_, i) => 
 const values = computed(() => ({
   world: current.value?.world || 'world', worldName: current.value?.name || current.value?.world || 'world',
   color: current.value?.color || props.model.worldDefaultColor || '#55ffff', player: player.value,
-  title: title.value, message: message.value, titlePlaceholder: props.model.titlePlaceholder,
+  title: title.value, creator: showCreator.value ? t('[认证创作者]') : '',
+  message: message.value, titlePlaceholder: props.model.titlePlaceholder,
   worldBrackets: props.model.worldBrackets === true
 }))
 const chat = computed(() => chatPreview(props.model.defaultChatFormat, { ...values.value, showTitle: props.model.chatShowTitle !== false }))
@@ -57,6 +59,7 @@ const missingTabTitle = computed(() => {
           <label>{{ t('预览玩家') }}<el-input v-model="player" :aria-label="t('预览玩家')" maxlength="64" /></label>
           <label>{{ t('预览称号') }}<el-input v-model="title" :aria-label="t('预览称号')" maxlength="256" /></label>
           <label>{{ t('预览消息') }}<el-input v-model="message" :aria-label="t('预览消息')" maxlength="256" /></label>
+          <label>{{ t('预览创作者认证') }}<el-switch v-model="showCreator" :aria-label="t('预览创作者认证')" /></label>
         </div>
       </details>
     </section>

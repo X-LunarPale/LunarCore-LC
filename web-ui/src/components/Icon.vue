@@ -1,9 +1,9 @@
 <script setup>
 import { computed } from 'vue'
 import {
-  Activity, AppWindow, ArrowRight, Award, BookOpen, Bot, Box, Blocks, Brain,
+  Activity, AppWindow, ArrowRight, Award, BadgeCheck, BookOpen, Bot, Box, Blocks, Brain,
   CalendarCheck, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronRight,
-  CircleAlert, CircleCheck, CircleUserRound, Clock, Coins, Compass, Download, Eraser, FileCog,
+  CircleAlert, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Coins, Compass, Download, Eraser, ExternalLink, FileCog,
   FilePenLine, FileText, Filter, FolderDown, FolderUp, Gamepad2, Gavel, Globe,
   HardDrive, Hourglass, ImageUp, Inbox, Info, KeyRound, Landmark, Languages,
   Layers, LayoutDashboard, Link, ListChecks, Lock, LockKeyhole, LogOut, Map,
@@ -17,9 +17,9 @@ import {
 
 // Keep the supported panel icons explicit so the initial bundle does not include the full icon library.
 const icons = {
-  Activity, AppWindow, ArrowRight, Award, BookOpen, Bot, Box, Blocks, Brain,
+  Activity, AppWindow, ArrowRight, Award, BadgeCheck, BookOpen, Bot, Box, Blocks, Brain,
   CalendarCheck, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronRight,
-  CircleAlert, CircleCheck, CircleUserRound, Clock, Coins, Compass, Download, Eraser, FileCog,
+  CircleAlert, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Coins, Compass, Download, Eraser, ExternalLink, FileCog,
   FilePenLine, FileText, Filter, FolderDown, FolderUp, Gamepad2, Gavel, Globe,
   HardDrive, Hourglass, ImageUp, Inbox, Info, KeyRound, Landmark, Languages,
   Layers, LayoutDashboard, Link, ListChecks, Lock, LockKeyhole, LogOut, Map,

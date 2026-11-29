@@ -1,6 +1,7 @@
 import { parseMinecraftText } from '../text-preview/minecraft-text.js'
 
 const literal = value => String(value ?? '').replaceAll('\\', '\\\\').replaceAll('<', '\\<')
+const creatorSlot = /\{creator\}|<creator>|%lc_creator_badge%/gi
 function titleText(value) {
   const parsed = parseMinecraftText(value, {}, { legacy: true })
   const plain = parsed.segments.map(segment => segment.text).join('').trim()
@@ -42,19 +43,24 @@ export function nameplatePreview(title, player = 'Steve') {
   return rendered ? `${rendered}\n<white>${literal(player)}</white>` : `<white>${literal(player)}</white>`
 }
 
-export function chatPreview(format, { world = 'world', worldName = world, worldBrackets = false, color = '#55ffff', player = 'Steve', title = '&6[旅行者]', message = '大家好，今天一起探险吗？', titlePlaceholder = '%playerTitle_use%', showTitle = true } = {}) {
+export function chatPreview(format, { world = 'world', worldName = world, worldBrackets = false, color = '#55ffff', player = 'Steve', title = '&6[旅行者]', creator = '', message = '大家好，今天一起探险吗？', titlePlaceholder = '%playerTitle_use%', showTitle = true } = {}) {
   let template = visibleTemplate(String(format || ''))
   for (const token of [titlePlaceholder, '%playerTitle_use%', '%lc_playertitle_current%', '%lc_titles_title%']) {
     if (token) template = template.replaceAll(token, '{title}')
   }
   const worldColor = /^#[0-9a-f]{6}$/i.test(color) || /^[a-z_]+$/.test(color) ? color : '#55ffff'
   const renderedTitle = showTitle ? titleText(title) : ''
+  const creatorPrefix = String(creator ?? '').trim()
+  const renderedCreator = creatorPrefix ? `<#b084ff>${literal(creatorPrefix)}</#b084ff>` : ''
+  template = template.replace(creatorSlot, '{creator}')
+  if (!renderedCreator) template = template.replace(/\{creator}[ \t]*/g, '')
+  else if (!template.includes('{creator}')) template = template.replace(/<displayname>|\{player}|<player_name>/i, '{creator} $&')
   const replacements = {
     world: `<${worldColor}>${literal(worldBrackets ? `[${worldName}]` : worldName)}</${worldColor}>`,
-    world_name: literal(world), title: renderedTitle, player: literal(player),
+    world_name: literal(world), title: renderedTitle, creator: renderedCreator, player: literal(player), player_name: literal(player),
     displayname: literal(player), message: literal(message)
   }
   if (!renderedTitle) template = template.replace(/(?:\{title}|<title>)\s*/g, '')
-  return template.replace(/\{(world|world_name|title|player|displayname|message)}|<(world|title|displayname|message)>/g,
+  return template.replace(/\{(world|world_name|title|creator|player|displayname|message)}|<(world|title|displayname|message|player_name)>/g,
     (_, curly, tag) => replacements[curly || tag])
 }

@@ -125,7 +125,7 @@ public final class WebPanel {
     }
 
     /**
-     * @param type text | number | money | datetime(毫秒时间戳) | bool | player(UUID或名字，显示头像) | tag | duration(毫秒)
+     * @param type text | number | money | datetime(毫秒时间戳) | bool | player(UUID或名字，显示头像) | tag | duration(毫秒) | link(HTTP/HTTPS)
      */
     public record Column(String key, String label, String type, boolean sortable) {
         public Column(String key, String label, String type) { this(key, label, type, false); }
@@ -187,6 +187,8 @@ public final class WebPanel {
         private Double max;
         private Double step;
         private Boolean preview;
+        private Integer maxLength;
+        private String plainPreviewColor;
 
         /**
          * @param type text | number | bool | select | textarea | password | player | duration("1d2h"格式) | datetime | code(yaml/json 编辑器)
@@ -219,6 +221,12 @@ public final class WebPanel {
 
         /** 明确指定是否显示 Minecraft 文本预览。 */
         public Field preview(boolean enabled) { this.preview = enabled; return this; }
+
+        /** 文本输入长度上限，不替代服务端校验。 */
+        public Field maxLength(int value) { this.maxLength = value; return this; }
+
+        /** 使用固定颜色预览纯文本。 */
+        public Field plainPreviewColor(String color) { this.plainPreviewColor = color; return this; }
     }
 
     public record Option(String value, String label) {}

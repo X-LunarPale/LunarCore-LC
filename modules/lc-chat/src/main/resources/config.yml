@@ -7,7 +7,7 @@ format:
   # 是否接管聊天格式
   enabled: true
   # 按 priority 从高到低匹配，玩家拥有 permission 即使用该格式（permission 留空表示所有人）
-  # {world} 显示名、{world_name} 原名、{title} PlayerTitle 称号
+  # {world} 显示名、{world_name} 原名、{title} PlayerTitle 称号、{creator} 创作者认证
   worlds:
     default-color: "#55ffff"
     # 开启后 {world} 自带同色方括号；聊天及 TAB 模板无需另写 []。
@@ -18,22 +18,22 @@ format:
     #   name: 生存世界
     #   color: "#55ff55"
   title:
-    enabled: false
+    enabled: true
     # 控制聊天内称号；头顶显示单独设置。未连接 PAPI 时回退至 PlayerTitle 桥接。
     placeholder: "%playerTitle_use%"
   groups:
     admin:
       permission: lc.chat.format.admin
       priority: 100
-      format: "{world} <hover:show_text:'<white>点击私聊 {player}'><click:suggest_command:'/msg {player} '><aqua><displayname></aqua></click></hover><aqua> » </aqua><white><message>"
+      format: "{world} {title} {creator} <hover:show_text:'<white>点击私聊 {player}'><click:suggest_command:'/msg {player} '><aqua><displayname></aqua></click></hover><aqua> » </aqua><white><message>"
     vip:
       permission: lc.chat.format.vip
       priority: 50
-      format: "{world} <gold>[VIP]</gold> <hover:show_text:'<white>点击私聊 {player}'><click:suggest_command:'/msg {player} '><yellow><displayname></yellow></click></hover><aqua> » </aqua><white><message>"
+      format: "{world} <gold>[VIP]</gold> {title} {creator} <hover:show_text:'<white>点击私聊 {player}'><click:suggest_command:'/msg {player} '><yellow><displayname></yellow></click></hover><aqua> » </aqua><white><message>"
     default:
       permission: ''
       priority: 0
-      format: "{world} <hover:show_text:'<white>点击私聊 {player}'><click:suggest_command:'/msg {player} '><white><displayname></white></click></hover><aqua> » </aqua><white><message>"
+      format: "{world} {title} {creator} <hover:show_text:'<white>点击私聊 {player}'><click:suggest_command:'/msg {player} '><white><displayname></white></click></hover><aqua> » </aqua><white><message>"
   # 消息中输入 [item] 展示手持物品（权限 lc.chat.item）
   item-placeholder: "[item]"
   # @玩家名 提醒（高亮 + 音效）
@@ -159,7 +159,7 @@ tablist:
   # 仅控制 TAB 内的称号，独立于聊天和头顶显示。
   show-current-title: true
   # 玩家列表名称；留空不修改。旧配置 name-format 在本项缺失时仍可读取。
-  player-name-format: "{world} {title} {player}"
+  player-name-format: "{world} {title} {creator} {player}"
   # 按权限与优先级设置名称颜色，不添加身份文字。
   name-colors:
     admin:

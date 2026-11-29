@@ -24,7 +24,8 @@ const value = computed({
 const type = computed(() => (props.field.type || 'text').toLowerCase())
 const options = computed(() => props.field.options || [])
 const numeric = computed(() => numberMetadata(props.field))
-const showTextPreview = computed(() => shouldPreviewField(props.field))
+const plainPreviewColor = computed(() => /^#[0-9a-f]{6}$/i.test(props.field.plainPreviewColor) ? props.field.plainPreviewColor : '')
+const showTextPreview = computed(() => !plainPreviewColor.value && shouldPreviewField(props.field))
 const previewVariables = computed(() => props.field.previewVariables || props.field.preview?.variables || {})
 const sliderValue = computed(() => {
   const raw = value.value
@@ -82,7 +83,7 @@ const textValue = computed({
     <el-option v-for="o in options" :key="o.value" :label="t(o.label)" :value="o.value" />
   </el-select>
   <div v-else-if="type === 'textarea'" class="text-field">
-    <el-input v-model="textValue" type="textarea" :rows="4" :placeholder="t(field.placeholder)" :aria-label="t(field.label)" />
+    <el-input v-model="textValue" type="textarea" :rows="4" :maxlength="field.maxLength" :placeholder="t(field.placeholder)" :aria-label="t(field.label)" />
     <MinecraftTextPreview v-if="showTextPreview" :text="textValue" :variables="previewVariables" :show-help="false" />
   </div>
   <el-input v-else-if="type === 'password'" v-model="textValue" type="password" show-password :placeholder="t(field.placeholder)" autocomplete="new-password" />
@@ -101,8 +102,12 @@ const textValue = computed({
   <el-date-picker v-else-if="type === 'datetime' || type === 'date'" v-model="dateValue" :type="type === 'date' ? 'date' : 'datetime'" value-format="x" :placeholder="t(field.placeholder || '选择时间')" style="width: 100%" />
   <CodeEditor v-else-if="type === 'code'" v-model="textValue" :readonly="formDisabled" :height="260" :placeholder="t(field.placeholder)" style="width: 100%" />
   <div v-else class="text-field">
-    <el-input v-model="textValue" :placeholder="t(field.placeholder)" :aria-label="t(field.label)" />
-    <MinecraftTextPreview v-if="showTextPreview" :text="textValue" :variables="previewVariables" :show-help="false" />
+    <el-input v-model="textValue" :maxlength="field.maxLength" :placeholder="t(field.placeholder)" :aria-label="t(field.label)" />
+    <div v-if="plainPreviewColor" class="plain-preview" role="group" :aria-label="t('预览')">
+      <span>{{ t('预览') }}</span>
+      <output :style="{ color: plainPreviewColor }">{{ textValue.trim() || ' ' }}</output>
+    </div>
+    <MinecraftTextPreview v-else-if="showTextPreview" :text="textValue" :variables="previewVariables" :show-help="false" />
   </div>
 </template>
 
@@ -114,6 +119,8 @@ const textValue = computed({
 .exact-number:focus-visible,.number-slider:focus-visible { outline:2px solid var(--lc-focus-ink); outline-offset:3px; }
 .exact-number:invalid { border-color:var(--el-color-warning); }
 .hint { font-size: 11px; color: var(--lc-text-soft); line-height: 1.5; margin-top: 4px; }
+.plain-preview { display:grid; gap:5px; margin-top:12px; color:var(--lc-text-soft); font-size:11px; }
+.plain-preview output { min-height:44px; padding:10px 12px; border:1px solid #414855; border-radius:6px; background:#20242c; font:13px/1.7 ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
 :deep(.el-input__wrapper), :deep(.el-select__wrapper), :deep(.el-textarea__inner) { border-radius: var(--lc-radius-control); background: var(--lc-surface); box-shadow: 0 0 0 1px var(--el-border-color) inset; transition: box-shadow 180ms; }
 :deep(.el-input__wrapper), :deep(.el-select__wrapper) { min-height: 32px; }
 :deep(.el-input__inner), :deep(.el-select__wrapper) { font-size: 12px; }

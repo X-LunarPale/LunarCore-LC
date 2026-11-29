@@ -19,6 +19,14 @@ On the Installed tab, wait for an enable, disable or reload operation to finish.
 
 After installing and enabling `lc-webui-effects.jar`, open **Visual effects** in the panel header. **Liquid Glass** and **Full motion** are off by default. Each setting applies to the current browser. The extra animations are disabled when the system requests reduced motion.
 
+## Creator Verification
+
+Update LunarCore, `lc-chat.jar` and `lc-creator.jar` from the same build. Set the hub NPC's click action to run `lc:renzheng` as the clicking player. Players can also use `/renzheng` or `/rz` to open the vanilla Minecraft form. They choose Douyin, Bilibili, Xiaohongshu or WeChat Channels, then enter their account name, public ID and official profile link.
+
+Open **Creator verification** in the panel to visit profiles and review applications. Approved players receive a purple badge in public chat and the TAB player list. Open chat and hover over the badge for account details or click it to visit the approved profile. The panel lets you edit and preview the badge text.
+
+For a third-party TAB plugin, add `%lc_creator_badge%` to its player name format. Use `%lc_chat_world_name%` for the world name and `%playerTitle_use%` for the PlayerTitle title. Use `{creator}` to place the badge in the LC chat module's TAB format.
+
 ## Removal
 
 Removal deletes only the JAR, keeping settings, databases and worlds. Remove dependent modules first. Basic commands cannot be removed through the market.

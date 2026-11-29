@@ -1,5 +1,6 @@
 package com.lunarboreal.chat;
 
+import com.lunarboreal.api.service.CreatorBadgeService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -13,18 +14,19 @@ import java.util.*;
 
 /** Main-thread TAB owner; yields individual fields when another writer replaces them. */
 final class TabList {
-    static final String DEFAULT_NAME_FORMAT = "{world} {title} {player}";
+    static final String DEFAULT_NAME_FORMAT = "{world} {title} {creator} {player}";
+    static final String PREVIOUS_NAME_FORMAT = "{world} {title} {player}";
     static final String LEGACY_NAME_FORMAT = "{world} {player}";
-    private static final String CURRENT = "%lc_playertitle_current%";
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder().character('&').hexColors().useUnusualXRepeatedCharacterHexFormat().build();
     private static final class View {
         Component originalName, originalHeader, originalFooter, lastName, lastHeader, lastFooter;
+        Component lastTitle, lastBadge;
         boolean nameOwned, headerOwned, footerOwned, nameBlocked, headerBlocked, footerBlocked;
     }
     private final ChatModule module;
     private final Map<UUID, View> previous = new HashMap<>();
     private BukkitTask task;
-    private BukkitTask titleTask;
+    private BukkitTask appearanceTask;
     record NameColor(String permission, int priority, TextColor color) {}
     private List<NameColor> nameColors = List.of();
     TabList(ChatModule module) { this.module=module; }
@@ -42,17 +44,19 @@ final class TabList {
     void restart() {
         stop();
         nameColors = nameColors(module.config().getConfigurationSection("tablist.name-colors"));
-        if(needsTitles(module.config())){
-            refreshTitles();
-            titleTask=module.runTaskTimer(this::refreshTitles,20L,20L);
+        boolean titles = needsTitles(module.config());
+        boolean enabled = module.config().getBoolean("tablist.enabled", true);
+        if (titles || enabled) {
+            refreshAppearance(titles, enabled);
+            appearanceTask = module.runTaskTimer(() -> refreshAppearance(titles, enabled), 20L, 20L);
         }
-        if(!module.config().getBoolean("tablist.enabled",true))return;
+        if (!enabled) return;
         refresh(); long ticks=period(module.config().getLong("tablist.refresh-seconds",5));
         task=module.runTaskTimer(this::refresh,ticks,ticks);
     }
     void stop() {
         if(task!=null){task.cancel();task=null;}
-        if(titleTask!=null){titleTask.cancel();titleTask=null;}
+        if(appearanceTask!=null){appearanceTask.cancel();appearanceTask=null;}
         for(Player p:Bukkit.getOnlinePlayers())restore(p);
         previous.clear();
         module.formatter.appearance.clear();
@@ -78,6 +82,7 @@ final class TabList {
         String header=String.join("<newline>",module.config().getStringList("tablist.header"));
         String footer=String.join("<newline>",module.config().getStringList("tablist.footer"));
         String name=nameFormat(module.config());boolean foreign=externalProvider();Set<UUID>online=new HashSet<>();
+        CreatorBadgeService badges = foreign ? null : module.creatorBadges();
         for(Player p:Bukkit.getOnlinePlayers()){
             online.add(p.getUniqueId());
             if(foreign){restore(p);previous.remove(p.getUniqueId());continue;}
@@ -88,17 +93,21 @@ final class TabList {
             if(v.headerOwned&&!empty(p.playerListHeader()).equals(v.lastHeader)){v.headerOwned=false;v.headerBlocked=true;}
             if(v.footerOwned&&!empty(p.playerListFooter()).equals(v.lastFooter)){v.footerOwned=false;v.footerBlocked=true;}
             Map<String,String>vars=module.vars("player",p.getName(),"world_name",ChatFormatter.MM.escapeTags(p.getWorld().getName()),"ping",p.getPing(),"online",Bukkit.getOnlinePlayers().size(),"max_players",Bukkit.getMaxPlayers(),"tps",String.format(Locale.ROOT,"%.2f",Math.min(20,tps)),"mspt",String.format(Locale.ROOT,"%.2f",mspt));
-            Component title=currentTitle(p);var titleTag=Placeholder.component("title",title);var display=Placeholder.component("displayname",colorName(p.displayName(),nameColors,p::hasPermission));var world=Placeholder.component("world",module.formatter.appearance.world(p.getWorld().getName()));
+            Component title=currentTitle(p);var titleTag=Placeholder.component("title",title);var display=Placeholder.component("displayname",colorName(p.displayName(),nameColors,p::hasPermission));var world=Placeholder.component("world",module.formatter.appearance.world(p.getWorld().getName(), p.getWorld().getKey().toString()));
+            v.lastTitle = title;
             var playerTag=Placeholder.component("player_name",colorName(Component.text(p.getName()),nameColors,p::hasPermission));
             Component nextH=v.headerBlocked?empty(p.playerListHeader()):render(p,header,vars,display,titleTag,world);
             Component nextF=v.footerBlocked?empty(p.playerListFooter()):render(p,footer,vars,display,titleTag,world);
             if(!v.headerBlocked){v.lastHeader=nextH;v.headerOwned=true;}if(!v.footerBlocked){v.lastFooter=nextF;v.footerOwned=true;}
             if(!nextH.equals(empty(p.playerListHeader()))||!nextF.equals(empty(p.playerListFooter())))p.sendPlayerListHeaderAndFooter(nextH,nextF);
             if(!v.nameBlocked&&name!=null&&!name.isBlank()){
-                String template=withoutEmptyTitle(module.formatter.titleTokens(name),title).replace("{player}","<player_name>");
-                Component desired=render(p,template,vars,display,titleTag,world,playerTag);
+                Component badge = badge(badges, p.getUniqueId());
+                String template = nameTemplate(module.formatter.titleTokens(name), title, badge);
+                Component desired = render(p, template, vars, display, titleTag, world, playerTag,
+                        Placeholder.component("creator", badge));
                 if(!Objects.equals(desired,p.playerListName()))p.playerListName(desired);
                 v.lastName=desired;v.nameOwned=true;
+                v.lastBadge = badge;
             }
         }
         previous.keySet().retainAll(online);
@@ -122,8 +131,24 @@ final class TabList {
         if(!module.config().getBoolean("tablist.show-current-title",true))return Component.empty();
         return module.formatter.appearance.cachedTitle(p);
     }
-    private void refreshTitles(){
-        for(Player player:Bukkit.getOnlinePlayers())module.formatter.appearance.refresh(player,token->module.api().placeholders().apply(player,token));
+    private void refreshAppearance(boolean titles, boolean tabEnabled) {
+        CreatorBadgeService badges = tabEnabled && !previous.isEmpty() ? module.creatorBadges() : null;
+        boolean changed = false;
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (titles) {
+                module.formatter.appearance.refresh(player, token -> module.api().placeholders().apply(player, token));
+            }
+            View view = previous.get(player.getUniqueId());
+            if (view == null) continue;
+            if (!Objects.equals(view.lastTitle, currentTitle(player))
+                    || (view.nameOwned && !Objects.equals(view.lastBadge, badge(badges, player.getUniqueId())))) {
+                changed = true;
+            }
+        }
+        if (changed) refresh();
+    }
+    private static Component badge(CreatorBadgeService badges, UUID playerId) {
+        return badges == null ? Component.empty() : badges.badge(playerId, false);
     }
     static Component vendorTitle(String raw){
         return ChatAppearance.vendorTitle(raw);
@@ -133,8 +158,14 @@ final class TabList {
         return template.replaceAll("(?i)(?:\\{title}|<title>|%lc_(?:playertitle_current|titles_title)%|%playertitle_use%)\\s*","").strip();
     }
     static Component renderTitle(String sanitizedMiniMessage){return ChatFormatter.SAFE_MM.deserialize(sanitizedMiniMessage);}
+    static String nameTemplate(String template, Component title, Component badge) {
+        return ChatFormatter.withCreatorToken(withoutEmptyTitle(template, title), badge)
+                .replace("{player}", "<player_name>");
+    }
     static Component renderName(String template,Component displayName,Component title){
-        return ChatFormatter.MM.deserialize(withoutEmptyTitle(template,title).replace("{title}","<title>"),Placeholder.component("displayname",displayName),Placeholder.component("title",title));
+        return ChatFormatter.MM.deserialize(nameTemplate(template, title, Component.empty()).replace("{title}","<title>"),
+                Placeholder.component("displayname",displayName),Placeholder.component("title",title),
+                Placeholder.component("player_name", displayName));
     }
     private Component render(Player player,String template,Map<String,String>vars,net.kyori.adventure.text.minimessage.tag.resolver.TagResolver...tags){
         String text=ChatFormatter.withDisplayTokens(module.formatter.titleTokens(template),Component.text("title"));
