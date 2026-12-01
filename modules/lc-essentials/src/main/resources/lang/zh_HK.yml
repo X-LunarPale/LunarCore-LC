@@ -259,3 +259,5 @@ kit:
   gui-cooldown: "<yellow>可再次領取：{time} 後"
   gui-items: "<white>包含 {count} 件物品"
   gui-hint: "<aqua>左鍵領取 · 右鍵預覽"
+enderchest:
+  quick-access: "<click:run_command:'/ec'><hover:show_text:'開啟個人終界箱'><aqua>[終界箱]</aqua></hover></click>"

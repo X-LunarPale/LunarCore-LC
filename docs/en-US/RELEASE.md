@@ -2,6 +2,22 @@
 
 [简体中文](../zh-CN/RELEASE.md) | [Home](../../README.en.md)
 
+## Follow-up Changes
+
+This section records changes in the current development branch. They require building, deployment and configuration; it does not claim that production already runs them.
+
+- NPC RTP gains independent daily periods, time zones and overnight opening windows per world, with a WebUI editor and current entry state. Access is checked at entry and before the final teleport. Restart/reload reconciliation uses the current clock; existing NPC state commands can run through open/close hooks and are retried on failure. Ordinary `/rtp` keeps its existing behavior.
+- Player management gains a visual online inventory covering storage, hotbar, armor and offhand. Existing items support color-code or MiniMessage names, amounts, damage and enchantments up to level 255. Stack limits and enchantment applicability/conflicts are validated; custom data is read-only.
+- Inventory reading and editing use separate `core.players.inventory.view` and `core.players.inventory.manage` permissions. Saves require confirmation and compare the slot version on the game thread. Offline players or changed items reject stale writes, and audits include before/after data.
+- WebUI motion is organized across pages, sidebars, menus, dialogs and controls, including cleanup during rapid navigation and reduced-motion/low-performance fallbacks. Player lists and inventory editing gain mobile layouts with adjusted touch targets, scrolling and dialog sizes.
+- Existing `/ec` and `/echest` open the vanilla personal ender chest. A configurable clickable join entry and default personal permission are added; viewing or modifying another player's chest still requires separate authorization.
+- The existing QQAuth/AstrBot bridge adds `/账号状态`, `/紧急冻结`, `/解除冻结`, `/恢复 <code>` and `/查询`. Freeze and pending-recovery states persist. Recovery requires connecting to the game for a code, then submitting it from the bound QQ account in the original verification group; password login is still required afterward. Codes expire, are single-use and limit failed attempts. Administrator locks remain independent.
+- Server status marks expired metrics unavailable. AstrBot can independently poll main-thread heartbeats, TPS and MSPT, then send sustained-incident, restart and recovery notices to the configured management group with cooldowns.
+- Fixes shared-Nether returns from extreme-terrain and other worlds falling back to `world`. Successful entry saves the source-world UUID; default returns restore it while retaining vanilla coordinates and portal searches. Unloaded sources cancel the return, and management teleports do not reuse stale origins. Players already in the Nether before upgrading must re-enter to establish a record.
+- New installation of LagFixer and inventory rollback plugins is cancelled. No additional third-party plugin dependency is introduced.
+
+See [Usage](USAGE.md) for operation and deployment details. The target game server, existing AstrBot bridge and actual third-party portal/NPC integration still require environment verification.
+
 ## Changes
 
 - The optional WebUI effects module adds separate **Liquid Glass** and **Full motion** switches under **Visual effects** in the panel header. Both are off by default, and each browser remembers its own settings.

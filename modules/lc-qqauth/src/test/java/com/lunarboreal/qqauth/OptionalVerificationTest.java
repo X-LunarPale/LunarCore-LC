@@ -9,6 +9,8 @@ import com.lunarboreal.api.module.ModuleDescription;
 import com.lunarboreal.qqauth.auth.AuthService;
 import com.lunarboreal.qqauth.auth.SqlAccountRepository;
 import com.lunarboreal.qqauth.binding.*;
+import com.lunarboreal.qqauth.safety.AccountSafety;
+import com.lunarboreal.qqauth.bridge.ServerHealth;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -79,6 +81,8 @@ class OptionalVerificationTest {
         bindings.initialize();
         module.bindings = new BindingService(bindings, module::bindingSettings,
                 (name, generation, prepared) -> module.auth.setPassword(name, generation, prepared) == AuthService.Result.SUCCESS);
+        module.safety = new AccountSafety(database, module.bindings, java.time.Duration.ofMinutes(5), 5);
+        module.safety.initialize();
         module.ready = true;
         listener = new AuthListener(module);
     }
@@ -492,6 +496,75 @@ class OptionalVerificationTest {
         assertEquals(ZoneId.of("Asia/Hong_Kong"), module.reminderZone());
     }
 
+    @Test void groupFreezeAndRecoveryCheckBindingAndNeverEchoTheRecoveryCode() throws Exception {
+        authenticate();
+        enableImmediateTasks();
+        module.config().set("integration.group-id", "group");
+        module.bindings.repository().bind(new Binding(uuid, "Player", "qq", "group", 1), 1);
+        module.bound.add(uuid);
+        assertFalse(module.groupMessage("other-group", "qq", "/紧急冻结").handled());
+        assertTrue(module.groupMessage("group", "stranger", "/紧急冻结").reply().contains("没有绑定"));
+        assertFalse(module.safetyBlocked(uuid, "Player"));
+        assertTrue(module.groupMessage("group", "qq", "/紧急冻结 Other").reply().contains("格式"));
+        assertFalse(module.safetyBlocked(uuid, "Player"));
+
+        assertTrue(module.groupMessage("group", "qq", "/紧急冻结").reply().contains("已紧急冻结"));
+        assertFalse(module.authenticated(player));
+        assertFalse(module.auth.isAuthenticated(uuid));
+        assertFalse(module.granted.containsKey(uuid));
+        var frozen = prelogin("Player");
+        listener.prelogin(frozen);
+        assertEquals(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, frozen.getLoginResult());
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(frozen.kickMessage()).contains("冻结"));
+
+        assertTrue(module.groupMessage("group", "qq", "/解除冻结").reply().contains("恢复申请"));
+        assertTrue(module.safetyBlocked(uuid, "Player"));
+        var waiting = prelogin("Player");
+        listener.prelogin(waiting);
+        String prompt = PlainTextComponentSerializer.plainText().serialize(waiting.kickMessage());
+        var match = java.util.regex.Pattern.compile("/恢复 ([0-9]{8})").matcher(prompt);
+        assertTrue(match.find());
+        String code = match.group(1);
+        assertTrue(module.groupMessage("group", "stranger", "/恢复 " + code).reply().contains("没有绑定"));
+        var restored = module.groupMessage("group", "qq", "/恢复 " + code).reply();
+        assertTrue(restored.contains("恢复验证完成"));
+        assertFalse(restored.contains(code));
+        assertFalse(module.safetyBlocked(uuid, "Player"));
+        assertFalse(module.authenticated(player));
+        assertTrue(module.groupMessage("group", "qq", "/恢复 " + code).reply().contains("无效"));
+        var rejoin = prelogin("Player");
+        listener.prelogin(rejoin);
+        assertEquals(AsyncPlayerPreLoginEvent.Result.ALLOWED, rejoin.getLoginResult());
+    }
+
+    @Test void groupAccountStatusOnlyShowsOwnedAccountsAndAdminLocksSurviveRecovery() throws Exception {
+        authenticate();
+        enableImmediateTasks();
+        module.config().set("integration.group-id", "group");
+        Binding binding = new Binding(uuid, "Player", "qq", "group", 1);
+        module.bindings.repository().bind(binding, 1);
+        var health = new ServerHealth(15_000);
+        health.sample(new ServerHealth.Sample(System.currentTimeMillis(), 1, 20, 20.0, 5.0, "Paper", List.of()));
+        setField(QQAuthModule.class, module, "health", health);
+        String status = module.groupMessage("group", "qq", "/账号状态").reply();
+        assertTrue(status.contains("Player"));
+        assertFalse(module.groupMessage("group", "other", "/账号状态").reply().contains("Player"));
+        assertTrue(module.groupMessage("group", "qq", "/账号状态 Other").reply().contains("格式"));
+        module.auth.setLocked("Player", true);
+        module.safety.freeze(binding, "QQ:qq");
+        module.safety.beginRecovery(binding, "QQ:qq");
+        String code = module.safety.issueCode(uuid, "Player").orElseThrow().value();
+        assertTrue(module.groupMessage("group", "qq", "/恢复 " + code).reply().contains("恢复验证完成"));
+        assertTrue(module.auth.account("Player").orElseThrow().locked());
+        assertEquals(PlayerLoginEvent.Result.KICK_OTHER, checkedLogin().getResult());
+    }
+
+    private PlayerLoginEvent checkedLogin() {
+        PlayerLoginEvent event = login();
+        listener.login(event);
+        return event;
+    }
+
     private PlayerLoginEvent login() {
         return new PlayerLoginEvent(player, "localhost", InetAddress.getLoopbackAddress());
     }
@@ -533,13 +606,17 @@ class OptionalVerificationTest {
         setField(Bukkit.class, null, "server", proxy(Server.class, (method, args) -> switch (method) {
             case "getScheduler" -> scheduler;
             case "getPlayer" -> uuid.equals(args[0]) ? player : null;
+            case "getOnlinePlayers" -> List.of(player);
             default -> null;
         }));
         var plugin = proxy(Plugin.class, (method, args) -> null);
         var audit = proxy(AuditLog.class, (method, args) -> null);
+        var services = proxy(com.lunarboreal.api.service.ServiceRegistry.class, (method, args) ->
+                method.equals("get") ? Optional.empty() : null);
         LC.setInstance(proxy(LunarBorealAPI.class, (method, args) -> switch (method) {
             case "plugin" -> plugin;
             case "audit" -> audit;
+            case "services" -> services;
             default -> null;
         }));
         immediateWorkers = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(10)) {

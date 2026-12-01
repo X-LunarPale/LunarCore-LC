@@ -4,6 +4,7 @@ import com.lunarboreal.api.module.LcModule;
 import com.lunarboreal.qqauth.auth.*;
 import com.lunarboreal.qqauth.binding.*;
 import com.lunarboreal.qqauth.bridge.*;
+import com.lunarboreal.qqauth.safety.AccountSafety;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionDefault;
@@ -29,6 +30,8 @@ public final class QQAuthModule extends LcModule {
     net.kyori.adventure.text.Component bindingStatusComponent(BindingService.Status status) { return componentMsg("status.binding." + status.name()); }
     volatile AuthService auth;
     volatile BindingService bindings;
+    volatile AccountSafety safety;
+    private volatile ServerHealth health;
     private volatile DailyBindingReminders reminders;
     volatile boolean ready;
     volatile boolean active;
@@ -51,6 +54,7 @@ public final class QQAuthModule extends LcModule {
     final Map<UUID, Long> joined = new ConcurrentHashMap<>();
     final Map<UUID, Player> granted = new ConcurrentHashMap<>();
     final Map<UUID, Player> connections = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> authenticationEpochs = new ConcurrentHashMap<>();
     final Set<UUID> bound = ConcurrentHashMap.newKeySet();
     final Map<UUID, LocalDate> reminderDays = new ConcurrentHashMap<>();
     private final Set<UUID> pendingReminders = ConcurrentHashMap.newKeySet();
@@ -63,6 +67,7 @@ public final class QQAuthModule extends LcModule {
         if (!config().getBoolean("auth.enabled", true))
             throw new IllegalStateException(msg("lifecycle.auth-required"));
         validateConfig();
+        health = new ServerHealth(config().getLong("monitor.stale-seconds", 15) * 1000);
         active = true;
         long current = ++epoch;
         workers = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS,
@@ -88,10 +93,15 @@ public final class QQAuthModule extends LcModule {
                 nextReminders.initialize();
                 BindingService nextBindings = new BindingService(repo, this::bindingSettings,
                         (name, generation, prepared) -> nextAuth.setPassword(name, generation, prepared) == AuthService.Result.SUCCESS);
+                AccountSafety nextSafety = new AccountSafety(api().database(), nextBindings,
+                        Duration.ofSeconds(config().getLong("safety.recovery-ttl-seconds", 300)),
+                        config().getInt("safety.recovery-max-attempts", 5));
+                nextSafety.initialize();
                 synchronized (this) {
                     if (!active || current != epoch) return;
                     auth = nextAuth;
                     bindings = nextBindings;
+                    safety = nextSafety;
                     reminders = nextReminders;
                     startTransport();
                     ready = true;
@@ -118,11 +128,17 @@ public final class QQAuthModule extends LcModule {
             }
         }, 100, 100);
         runAsyncTimer(() -> { if (ready) bindings.sweepExpired(); }, 1200, 1200);
+        runTaskTimer(this::sampleHealth, 1, 20);
     }
 
     private void validateConfig() {
         policy(); bindingSettings();
         reminderZone();
+        long recoveryTtl = config().getLong("safety.recovery-ttl-seconds", 300);
+        int recoveryAttempts = config().getInt("safety.recovery-max-attempts", 5);
+        if (recoveryTtl < 1 || recoveryTtl > 3600 || recoveryAttempts < 1 || recoveryAttempts > 20
+                || config().getLong("monitor.stale-seconds", 15) < 1)
+            throw new IllegalArgumentException("账号恢复或监控策略无效");
         String identityMode = config().getString("auth.identity-mode", "auto").toLowerCase(Locale.ROOT);
         if (!Set.of("auto", "uuid", "name").contains(identityMode)) throw new IllegalArgumentException("auth.identity-mode 无效");
         nameBasedIdentity = identityMode.equals("name") || identityMode.equals("auto") && !Bukkit.getOnlineMode();
@@ -145,8 +161,36 @@ public final class QQAuthModule extends LcModule {
     boolean bindingAllowed(UUID uuid) { return !bindingRequired() || bound.contains(uuid); }
 
     boolean canEnter(UUID uuid, String name) {
-        return bindingAllowed(uuid) || nameBasedIdentity && auth.account(name)
-                .filter(account -> !account.locked() && bound.contains(account.uuid())).isPresent();
+        return !safetyBlocked(uuid, name) && (bindingAllowed(uuid) || nameBasedIdentity && auth.account(name)
+                .filter(account -> !account.locked() && bound.contains(account.uuid())).isPresent());
+    }
+
+    boolean safetyBlocked(UUID uuid, String name) { return safety != null && safety.blocked(uuid, name); }
+    long authenticationEpoch(UUID uuid) { return authenticationEpochs.getOrDefault(uuid, 0L); }
+
+    net.kyori.adventure.text.Component safetyLoginMessage(UUID uuid, String name) throws Exception {
+        if (safety == null) return null;
+        var entry = safety.entry(uuid, name).orElse(null);
+        if (entry == null) return null;
+        if (entry.state() == AccountSafety.State.FROZEN) return componentMsg("login.frozen");
+        var code = safety.issueCode(uuid, name);
+        return code.isPresent() ? componentMsg("login.recovery-required", "code", code.get().value(),
+                "ttl", Math.max(1, (code.get().expiresAt() - System.currentTimeMillis()) / 1000))
+                : componentMsg("login.recovery-throttled");
+    }
+
+    private void sampleHealth() {
+        if (!active) return;
+        Double tps = null, mspt = null;
+        try {
+            double[] values = Bukkit.getServer().getTPS();
+            if (values.length > 0) tps = Math.min(20, values[0]);
+            mspt = Bukkit.getServer().getAverageTickTime();
+        } catch (RuntimeException | LinkageError ignored) { }
+        health.sample(new ServerHealth.Sample(System.currentTimeMillis(), Bukkit.getOnlinePlayers().size(),
+                Bukkit.getMaxPlayers(), tps, mspt, Bukkit.getVersion(), Bukkit.getWorlds().stream()
+                .map(world -> new ServerHealth.WorldState(world.getName(), world.getUID().toString(),
+                        world.getEnvironment().name(), world.getPlayers().size())).toList()));
     }
 
     ZoneId reminderZone() {
@@ -207,7 +251,8 @@ public final class QQAuthModule extends LcModule {
         if (mode.equals("astrbot")) {
             var server = new AstrBotHttpServer(logger(), new AstrBotSettings(
                     config().getString("integration.astrbot.bind-address", "127.0.0.1"),
-                    config().getInt("integration.astrbot.port", 12312), config().getString("integration.astrbot.token")), this::groupMessage);
+                    config().getInt("integration.astrbot.port", 12312), config().getString("integration.astrbot.token")), this::groupMessage,
+                    () -> health.snapshot().toString());
             server.start(); transport = server;
         } else if (mode.equals("onebot")) {
             var client = new OneBotClient(logger(), new OneBotSettings(URI.create(config().getString("integration.onebot.endpoint")),
@@ -218,14 +263,39 @@ public final class QQAuthModule extends LcModule {
             logger().warning("尚未配置 integration.group-id，群验证将被拒绝。设置正确群 ID 后重新加载模块。");
     }
 
-    private GroupResult groupMessage(String group, String sender, String message) {
+    GroupResult groupMessage(String group, String sender, String message) {
         if (!active || !ready) return GroupResult.reply(msg("group.not-ready"));
         String expected = config().getString("integration.group-id", "");
         if (expected.isBlank() || expected.contains("REPLACE_") || (!expected.equals("*") && !expected.equals(group))) return GroupResult.ignored();
         String[] args = message.strip().split("\\s+");
         String command = args[0].replaceFirst("^/", "");
-        if (!Set.of("验证", "解绑", "改密").contains(command)) return GroupResult.ignored();
-        if (!admitGroup(group + ":" + sender)) return GroupResult.reply(msg("group.rate-limited"));
+        if (!Set.of("验证", "解绑", "改密", "账号状态", "紧急冻结", "解除冻结", "恢复", "查询").contains(command)) return GroupResult.ignored();
+        if (!admitGroup(group + ":" + sender + ":" + command)) return GroupResult.reply(msg("group.rate-limited"));
+        if (Set.of("账号状态", "紧急冻结", "解除冻结", "查询").contains(command)) {
+            if (args.length != 1) return GroupResult.reply("格式：/" + command);
+            try { return safetyCommand(group, sender, command); }
+            catch (Exception ex) {
+                logger().warning("账号状态操作未完成：" + ex.getClass().getSimpleName());
+                return GroupResult.reply(msg("group.unavailable"));
+            }
+        }
+        if (command.equals("恢复")) {
+            if (args.length != 2 || !args[1].matches("[0-9]{8}")) return GroupResult.reply("格式：/恢复 <8位验证码>；请使用绑定 QQ 在原验证群提交。");
+            try {
+                var owned = bindings.repository().findAllByQq(group, sender);
+                var result = safety.recover(group, sender, args[1]);
+                if (result == AccountSafety.Recovery.SUCCESS) {
+                    for (var binding : owned) revokeAuthentication(binding.uuid());
+                    audit("QQ:" + sender, "qq-recover", String.join(",", owned.stream().map(Binding::playerName).toList()));
+                }
+                return GroupResult.reply(switch (result) {
+                    case SUCCESS -> "账号恢复验证完成，请重新连接游戏并使用密码登录。";
+                    case NOT_BOUND -> "当前 QQ 在此群没有绑定游戏账号。";
+                    case TOO_MANY_ATTEMPTS -> "恢复码错误次数已达上限，请等待当前验证码过期，再连接游戏获取新码。";
+                    case INVALID_CODE -> "恢复码无效或已过期，请连接游戏获取验证码，并使用绑定 QQ 在原验证群提交。";
+                });
+            } catch (Exception ex) { return GroupResult.reply(msg("group.unavailable")); }
+        }
         if (args.length != 2 || !args[1].matches("[0-9]{6,8}")) return GroupResult.reply(msg("group.usage", "command", command));
         try {
             BindingService.Result result = switch (command) {
@@ -259,6 +329,62 @@ public final class QQAuthModule extends LcModule {
         }
     }
 
+    private GroupResult safetyCommand(String group, String sender, String command) throws Exception {
+        if (command.equals("查询")) return GroupResult.reply(health.describe());
+        var owned = bindings.repository().findAllByQq(group, sender);
+        if (owned.isEmpty()) return GroupResult.reply("当前 QQ 在此群没有绑定游戏账号。");
+        if (command.equals("账号状态")) {
+            boolean fresh = health.snapshot().get("available").getAsBoolean();
+            List<String> rows = new ArrayList<>();
+            for (Binding binding : owned.stream().limit(20).toList()) {
+                Player player = connections.get(binding.uuid());
+                String online = !fresh ? "暂不可用" : player == null ? "离线" : authenticated(player) ? "在线，已进入游戏" : "在线，等待登录";
+                var state = safety.entry(binding.uuid(), binding.playerName()).orElse(null);
+                String frozen = state == null ? "未冻结" : state.state() == AccountSafety.State.FROZEN ? "已冻结" : "等待恢复验证";
+                var account = auth.account(binding.playerName());
+                var bans = api().services().get(com.lunarboreal.api.service.BanService.class);
+                String banned = "暂不可用（处罚模块未启用）";
+                if (bans.isPresent()) {
+                    var ban = bans.get().activeBan(binding.uuid()).filter(value -> !value.isExpired());
+                    banned = ban.map(value -> "已封禁，原因：" + Messages.plain(value.reason())
+                            + "，剩余：" + (value.expiresAt() == null ? "永久" : Math.max(0, value.expiresAt() - System.currentTimeMillis()) / 1000 + " 秒"))
+                            .orElse("未封禁");
+                }
+                rows.add("账号：" + binding.playerName() + "\nUUID：" + binding.uuid() + "\n状态：" + online
+                        + "\n封禁：" + banned + "\n冻结：" + frozen + "\n管理员锁定：" + account.map(a -> a.locked() ? "是" : "否").orElse("尚未注册"));
+            }
+            return GroupResult.reply(String.join("\n\n", rows));
+        }
+        int changed = 0;
+        for (Binding binding : owned) {
+            if (command.equals("紧急冻结")) { safety.freeze(binding, "QQ:" + sender); changed++; }
+            else {
+                if (!safety.beginRecovery(binding, "QQ:" + sender)) continue;
+                changed++;
+            }
+            revokeAuthentication(binding.uuid());
+            bindings.cancel(binding.uuid());
+            audit("QQ:" + sender, command.equals("紧急冻结") ? "qq-emergency-freeze" : "qq-unfreeze-request", binding.playerName());
+            String reason = msg(command.equals("紧急冻结") ? "login.frozen" : "login.recovery-pending");
+            sync(() -> {
+                for (Player player : Bukkit.getOnlinePlayers())
+                    if (player.getUniqueId().equals(binding.uuid()) || player.getName().equalsIgnoreCase(binding.playerName())) {
+                        revokeAuthentication(player.getUniqueId());
+                        player.kick(Messages.render(reason));
+                    }
+            });
+        }
+        if (changed == 0) return GroupResult.reply("当前绑定账号没有冻结记录。");
+        return GroupResult.reply(command.equals("紧急冻结") ? "已紧急冻结 " + changed + " 个绑定账号并撤销登录，账号无法重新加入。"
+                : "已提交 " + changed + " 个账号的恢复申请。请连接游戏获取恢复码，再使用绑定 QQ 在原验证群发送 /恢复 <验证码>；验证完成前仍无法进入。");
+    }
+
+    private void revokeAuthentication(UUID uuid) {
+        authenticationEpochs.merge(uuid, 1L, Long::sum);
+        auth.logout(uuid);
+        granted.remove(uuid);
+    }
+
     <T> T work(java.util.concurrent.Callable<T> task) throws Exception {
         var future = new java.util.concurrent.FutureTask<T>(task);
         if (!submit(future)) throw new java.util.concurrent.RejectedExecutionException("认证队列已满");
@@ -273,7 +399,7 @@ public final class QQAuthModule extends LcModule {
         try { workers.execute(task); return true; }
         catch (RejectedExecutionException ex) { return false; }
     }
-    boolean authenticated(Player p) { return ready && bindingAllowed(p.getUniqueId()) && granted.get(p.getUniqueId()) == p && auth.isAuthenticated(p.getUniqueId()); }
+    boolean authenticated(Player p) { return ready && !safetyBlocked(p.getUniqueId(), p.getName()) && bindingAllowed(p.getUniqueId()) && granted.get(p.getUniqueId()) == p && auth.isAuthenticated(p.getUniqueId()); }
     String ip(Player p) { return p.getAddress() == null ? "unknown" : p.getAddress().getAddress().getHostAddress(); }
     void sync(Runnable task) { if (active) runTask(() -> { if (active) task.run(); }); }
     void kick(UUID uuid, String reason) {
@@ -294,6 +420,7 @@ public final class QQAuthModule extends LcModule {
         if (bindings != null) bindings.clear();
         busy.clear(); joined.clear(); granted.clear(); connections.clear(); bound.clear();
         reminderDays.clear(); pendingReminders.clear(); reminders = null;
+        authenticationEpochs.clear();
         synchronized (this) { groupAttempts.clear(); }
         for (Player p : Bukkit.getOnlinePlayers()) p.kick(componentMsg("kick.disabled"));
     }

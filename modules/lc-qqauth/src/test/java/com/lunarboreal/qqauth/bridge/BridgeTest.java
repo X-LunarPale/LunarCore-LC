@@ -70,4 +70,17 @@ class BridgeTest {
             client.start(); client.start(); client.close(); client.close(); assertThrows(IllegalStateException.class, client::start);
         }
     }
+    @Test void monitorSharesAuthenticationButDoesNotWaitForGroupProcessing() throws Exception {
+        try (var bridge = new AstrBotHttpServer(LOG, new AstrBotSettings("127.0.0.1", 0, "monitor-test"),
+                (g, s, m) -> { throw new AssertionError("Monitor must not submit a group action"); },
+                () -> "{\"ok\":true,\"available\":false,\"heartbeat_age_ms\":20000}");
+             var client = HttpClient.newHttpClient()) {
+            bridge.start();
+            URI uri = URI.create("http://127.0.0.1:" + bridge.port() + "/qqauth/monitor");
+            assertEquals(401, post(client, uri, "wrong", "{}").statusCode());
+            var response = post(client, uri, "monitor-test", "{}");
+            assertEquals(200, response.statusCode());
+            assertEquals(20000, JsonParser.parseString(response.body()).getAsJsonObject().get("heartbeat_age_ms").getAsInt());
+        }
+    }
 }

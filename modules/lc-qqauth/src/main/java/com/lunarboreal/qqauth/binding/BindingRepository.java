@@ -38,6 +38,11 @@ public final class BindingRepository {
     public Optional<Binding> findByQq(String qq) throws SQLException {
         return database.queryOne("SELECT uuid,player_name,qq,group_id,bound_at FROM " + table + " WHERE qq_key=? LIMIT 1", BindingRepository::map, qqKey(qq));
     }
+    public List<Binding> findAllByQq(String group, String qq) throws SQLException {
+        return database.query("SELECT uuid,player_name,qq,group_id,bound_at FROM " + table
+                + " WHERE group_id=? AND qq_key=? ORDER BY name_key", BindingRepository::map, group, qqKey(qq))
+                .stream().filter(binding -> binding.group().equals(group) && binding.qq().equals(qq)).toList();
+    }
     public List<Binding> all() throws SQLException {
         return database.query("SELECT uuid,player_name,qq,group_id,bound_at FROM " + table, BindingRepository::map);
     }

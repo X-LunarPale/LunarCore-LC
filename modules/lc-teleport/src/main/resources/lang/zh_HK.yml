@@ -154,6 +154,8 @@ back:
   death-hint: "<prefix><white>輸入 <gold>/back</gold> 返回死亡地點。"
 
 rtp:
+  npc-closed: "<prefix><yellow>{world} 目前未開放。開放時間：{periods} {timezone}"
+  schedule-unavailable: "時間設定暫時無法使用，請聯絡管理員"
   invalid-radius: "<prefix><red>半徑須為 1 至 {max} 的整數。"
   world-disabled: "<prefix><yellow>該世界未開啟隨機傳送，請選擇其他世界。"
   searching: "<prefix><yellow>正在尋找安全位置，請稍候。"

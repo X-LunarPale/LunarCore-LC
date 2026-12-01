@@ -83,6 +83,11 @@ public final class EssListener implements Listener {
 
     private void afterJoin(Player p) {
         m.restoreState(p, true);
+        if (m.config().getBoolean("enderchest.show-quick-access", true)
+                && m.registeredCommands().contains("enderchest")
+                && p.hasPermission("lc.essentials.enderchest")) {
+            m.msg(p, "enderchest.quick-access");
+        }
         if (m.config().getBoolean("kits.first-join-enabled", true) && !p.hasPlayedBefore()) {
             m.kits().giveFirstJoin(p);
         } else if (!p.hasPlayedBefore()) {

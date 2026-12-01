@@ -153,6 +153,8 @@ back:
   death-hint: "<prefix><white>Use <gold>/back</gold> to return to where you died."
 
 rtp:
+  npc-closed: "<prefix><yellow>{world} is currently closed. Opening hours: {periods} {timezone}"
+  schedule-unavailable: "Schedule unavailable; contact an administrator"
   invalid-radius: "<prefix><red>Radius must be an integer between 1 and {max}."
   world-disabled: "<prefix><yellow>Random teleport is disabled here. Choose another world."
   searching: "<prefix><yellow>Searching for a safe location. Please wait."

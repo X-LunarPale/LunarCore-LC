@@ -259,3 +259,5 @@ kit:
   gui-cooldown: "<yellow>可再次领取：{time} 后"
   gui-items: "<white>包含 {count} 件物品"
   gui-hint: "<aqua>左键领取 · 右键预览"
+enderchest:
+  quick-access: "<click:run_command:'/ec'><hover:show_text:'打开个人末影箱'><aqua>[末影箱]</aqua></hover></click>"

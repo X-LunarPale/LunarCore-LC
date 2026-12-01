@@ -2,3 +2,5 @@
 prefix: "<green>[<bold>Worlds</bold>]</green> "
 status:
   ready: "World management is ready"
+portal:
+  origin-unavailable: "<red>Your original world is not loaded or available. Contact an administrator; the return portal was cancelled.</red>"

@@ -1,5 +1,20 @@
 # QQAuth for AstrBot
 
+Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
+`/解除冻结`, one-use `/恢复 <8-digit code>` and server `/查询`.
+Recovery is supported in the original binding group; replies never echo the code.
+The game connection screen supplies codes, with a default 300-second lifetime and
+five incorrect attempts. Optional private recovery requires matching sender identities;
+QQ Official private/group openids may differ.
+
+Independent health polling is off by default. Set `monitor_enabled` and the
+management group's `monitor_session` (`platform_id:GroupMessage:group_id`) for alerts
+covering sustained low TPS/high MSPT, stalled main-thread heartbeats, bridge outages,
+process restarts and recovery. It uses `/qqauth/monitor` with the existing token and
+port. Defaults: poll every 5 seconds, performance duration 60 seconds, outage duration
+15 seconds, repeat cooldown 300 seconds. Stale metrics are unavailable; connection
+failure is not claimed to prove a server crash.
+
 [简体中文说明](README.zh-CN.md)
 
 This plugin connects QQ Official and OneBot/NapCat group messages in AstrBot to the QQAuth module on your Minecraft server. It handles `/验证`, `/解绑`, and `/改密`. It does not use AstrBot's AI model for verification codes.

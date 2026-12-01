@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -56,6 +57,7 @@ public final class TeleportManager {
         Object[] successArgs = new Object[0];
         String targetFailKey = "teleport.target-unavailable";
         Consumer<Location> onSuccess;
+        BooleanSupplier guard = () -> true;
 
         private Request(Player player, String key) {
             this.player = player;
@@ -100,6 +102,9 @@ public final class TeleportManager {
         public Request targetFail(String key) { this.targetFailKey = key; return this; }
 
         public Request onSuccess(Consumer<Location> c) { this.onSuccess = c; return this; }
+
+        /** Recheck a caller's access rule after asynchronous loading and before any charge or teleport. */
+        public Request guard(BooleanSupplier guard) { this.guard = guard; return this; }
 
         /** 管理传送：无预热/冷却/费用/领地检查，不做安全检查。 */
         public Request admin() {
@@ -226,6 +231,7 @@ public final class TeleportManager {
     private void finish(Request r, Location loc) {
         Player p = r.player;
         if (!p.isOnline()) return;
+        if (!r.guard.getAsBoolean()) return;
         Location dest = loc;
         if (r.safe && m.config().getBoolean("teleport.safe-location", true) && needsSafety(p)) {
             dest = "back".equals(r.key)

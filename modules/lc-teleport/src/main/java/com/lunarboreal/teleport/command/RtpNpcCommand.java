@@ -47,6 +47,7 @@ public final class RtpNpcCommand {
                 module.msg(sender, "common.player-not-found", "player", args[1]);
                 return;
             }
+            if (!module.npcSchedules().allow(player, world)) return;
             if (searching.contains(player.getUniqueId())) {
                 module.msg(player, "rtp.searching");
                 return;
@@ -55,6 +56,7 @@ public final class RtpNpcCommand {
             module.teleports().submit(module.teleports().request(player, "rtp")
                     .warmup(false)
                     .charge(false)
+                    .guard(() -> module.npcSchedules().allow(player, world))
                     .toAsync(() -> {
                         module.msg(player, "rtp.searching");
                         UUID id = player.getUniqueId();

@@ -18,9 +18,14 @@ warnings = []
 api.logger = types.SimpleNamespace(warning=warnings.append)
 events = types.ModuleType("astrbot.api.event")
 events.AstrMessageEvent = object
+class MessageChain:
+    def message(self, text):
+        self.text = text
+        return self
+events.MessageChain = MessageChain
 class Filters:
     PlatformAdapterType = types.SimpleNamespace(QQOFFICIAL=1, QQOFFICIAL_WEBHOOK=2, AIOCQHTTP=4)
-    EventMessageType = types.SimpleNamespace(GROUP_MESSAGE=1)
+    EventMessageType = types.SimpleNamespace(GROUP_MESSAGE=1, PRIVATE_MESSAGE=2)
     @staticmethod
     def platform_adapter_type(value):
         def decorate(fn):
@@ -100,6 +105,84 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         result = [item async for item in plugin.on_group_message(Event(text="绑定 123456"))]
         self.assertEqual(["已绑定"], result)
         self.assertEqual("/验证 123456", payloads[0]["message"])
+
+    async def test_account_commands_and_group_recovery_preserve_sender(self):
+        plugin = bridge.QQAuthBridge(None, {"group_id": "g", "emergency_freeze_prefix": "/冻结"})
+        payloads = []
+        plugin._post_json = lambda payload: (payloads.append(payload) or {"ok":True,"handled":True,"reply":"完成"})
+        for command in ["账号状态", "冻结", "解除冻结", "查询", "恢复 12345678"]:
+            event = Event(text=command)
+            self.assertEqual(["完成"], [item async for item in plugin.on_group_message(event)])
+            self.assertTrue(event.stopped)
+            self.assertEqual("actual", payloads[-1]["sender_id"])
+        self.assertEqual("/紧急冻结", payloads[1]["message"])
+        self.assertEqual("/恢复 12345678", payloads[-1]["message"])
+
+    async def test_optional_private_recovery_uses_configured_binding_group(self):
+        plugin = bridge.QQAuthBridge(None, {"group_id":"g"})
+        payloads = []
+        plugin._post_json = lambda payload: (payloads.append(payload) or {"ok":True,"handled":True,"reply":"完成"})
+        event = Event(group="", text="/恢复 12345678")
+        self.assertEqual(["完成"], [item async for item in plugin.on_private_message(event)])
+        self.assertTrue(event.stopped)
+        self.assertEqual({"group_id":"g","sender_id":"actual","message":"/恢复 12345678"}, payloads[0])
+        ordinary = Event(group="", text="/查询")
+        self.assertEqual([], [item async for item in plugin.on_private_message(ordinary)])
+        self.assertFalse(ordinary.stopped)
+
+    def test_monitor_sustain_cooldown_and_recovery(self):
+        alarm = bridge.HealthAlarm({})
+        normal = {"available":True,"instance_id":"one","tps":20.0,"mspt":20}
+        self.assertEqual([], alarm.observe(normal, 100))
+        slow = dict(normal, tps=10.0)
+        self.assertEqual([], alarm.observe(slow, 105))
+        self.assertEqual([], alarm.observe(dict(slow, mspt=80), 120))
+        alert = alarm.observe(slow, 165)
+        self.assertEqual(1, len(alert))
+        self.assertIn("TPS", alert[0])
+        self.assertEqual([], alarm.observe(slow, 170))
+        self.assertEqual(1, len(alarm.observe(slow, 465)))
+        restored = alarm.observe(normal, 470)
+        self.assertEqual(1, len(restored))
+        self.assertIn("已恢复", restored[0])
+        self.assertEqual([], alarm.observe(normal, 475))
+
+    def test_monitor_stall_stop_restart_and_missing_metrics(self):
+        alarm = bridge.HealthAlarm({})
+        normal = {"available":True,"instance_id":"one","tps":None,"mspt":None}
+        self.assertEqual([], alarm.observe(normal, 100))
+        stale = dict(normal, available=False, tps=20, mspt=20)
+        self.assertEqual([], alarm.observe(stale, 110))
+        alert = alarm.observe(stale, 125)[0]
+        self.assertIn("主线程", alert)
+        self.assertIn("暂不可用", alert)
+        self.assertNotIn("TPS：20", alert)
+        self.assertEqual([], alarm.observe(None, 130))
+        self.assertEqual([], alarm.observe(None, 150))  # Existing incident still respects cooldown.
+        restarted = alarm.observe(dict(normal, instance_id="two"), 160)
+        self.assertTrue(any("进程已重启" in message for message in restarted))
+        self.assertTrue(any("已恢复" in message for message in restarted))
+
+    def test_monitor_http_uses_same_token_and_sibling_endpoint(self):
+        paths = []
+        def respond(handler):
+            paths.append((handler.path, handler.headers.get("X-QQAuth-Token")))
+            handler.send_response(200)
+            handler.end_headers()
+            handler.wfile.write(b'{"ok":true,"available":false,"instance_id":"one","sampled_at":1000}')
+        plugin = bridge.QQAuthBridge(None, {"qqauth_url":self.server(respond),"qqauth_token":"unit-token"})
+        self.assertFalse(plugin._request_json({}, True)["available"])
+        self.assertEqual([("/qqauth/monitor","unit-token")], paths)
+
+    async def test_monitor_initialization_and_termination(self):
+        plugin = bridge.QQAuthBridge(None, {})
+        await plugin.initialize()
+        self.assertIsNone(plugin._monitor_task)
+        await plugin.terminate()
+        invalid = bridge.QQAuthBridge(None, {"monitor_enabled":True,"monitor_session":"p:GroupMessage:g",
+                                                "monitor_interval_seconds":0})
+        with self.assertRaises(ValueError):
+            await invalid.initialize()
     async def test_allowlist_and_ordinary_chat(self):
         for config, event in [({}, Event()), ({"group_id":"*"}, Event()), ({"group_id":"g"}, Event(group="wrong")),
                               ({"group_id":"g"}, Event(text="chat"))]:

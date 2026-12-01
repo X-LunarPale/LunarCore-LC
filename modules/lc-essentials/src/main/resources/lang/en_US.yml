@@ -259,3 +259,5 @@ kit:
   gui-cooldown: "<yellow>Available again in {time}"
   gui-items: "<white>{count} items"
   gui-hint: "<aqua>Left-click to claim · Right-click to preview"
+enderchest:
+  quick-access: "<click:run_command:'/ec'><hover:show_text:'Open your ender chest'><aqua>[Ender chest]</aqua></hover></click>"

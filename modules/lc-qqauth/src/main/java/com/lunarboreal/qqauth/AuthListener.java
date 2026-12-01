@@ -23,6 +23,8 @@ final class AuthListener implements Listener {
         if (!e.getName().matches("[A-Za-z0-9_]{3,16}")) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, module.componentMsg("login.invalid-name")); return; }
         if (!module.ready) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, module.componentMsg("login.not-ready")); return; }
         try {
+            var safetyMessage = module.safetyLoginMessage(e.getUniqueId(), e.getName());
+            if (safetyMessage != null) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, safetyMessage); return; }
             var existingName = module.bindings.findByName(e.getName());
             if (existingName.isPresent() && !existingName.get().uuid().equals(e.getUniqueId())) {
                 var account = module.auth.account(e.getName());

@@ -61,12 +61,32 @@ NpcPlugin-Paper 的点击者变量为 `@s`，点击动作使用 `CONSOLE` 执行
 
 点击后立即异步寻找安全落点，无预热、不收费；保留 `cooldowns.rtp`、领地与安全落点检查，并记录 `/back`。没有找到落点时会提示，不会传送到固定点或虚空。
 
+### NPC 每日开放计划
+
+Web「传送系统」可为每个世界设置独立时区及多个每日开放时间段。配置位于 `rtp.worlds.<世界>.npc-schedule`：
+
+```yaml
+npc-schedule:
+  enabled: true
+  timezone: Asia/Hong_Kong
+  periods: ["08:00-12:00", "18:00-23:30"]
+  on-open: []
+  on-close: []
+```
+
+时区留空使用服务器时区；开始时间包含、结束时间不包含，`22:00-02:00` 跨午夜，`00:00-24:00` 为全天，最多 32 段。启用计划需要至少一个有效时间段；无效时区或时间配置会关闭该世界的 NPC 入口，Web 显示错误。普通 `/rtp` 保持原有规则，不受 NPC 时间表影响。
+
+关闭期间点击会显示该世界开放时间和时区。异步查找区块完成后、实际传送前再次检查开放状态。开放状态直接从当前时钟计算，每秒同步一次 NPC；重启、配置重载或错过边界后仍按当下时间恢复。
+
+需要联动现有 NPC 名称、交互状态时，可在 `on-open` / `on-close` 中填写对应 NPC 插件的控制台状态设置命令，`{world}`、`{state}`（`open` / `closed`）会被替换。启动和重载也会执行当前状态的命令，请使用可重复执行的状态设置命令。命令失败后 30 秒重试；此时入口仍遵守实时开放状态。此功能使用已有 NPC 插件，不安装额外插件。
+
 ## 变量
 | 变量 | 说明 |
 |---|---|
 | `%lc_teleport_homes%` | 玩家已设置的家数量 |
 | `%lc_teleport_homes_max%` | 玩家家数量上限（无限显示 ∞） |
 | `%lc_teleport_warps%` | 地标总数 |
+| `%lc_teleport_rtp_npc_open_<世界名>%` | 指定世界 NPC RTP 当前是否开放（true / false） |
 
 ## 配置（config.yml）
 - `teleport.*`：预热、移动/受伤取消、安全落点、异步、领地检查。
@@ -92,3 +112,4 @@ NpcPlugin-Paper 的点击者变量为 `@s`，点击动作使用 `CONSOLE` 执行
 - 权限：`teleport.view`、`teleport.manage`。
 - 概览统计；地标表（编辑“需要权限”/费用/GUI 图标/描述、删除）；玩家家表（按玩家名/家名搜索、删除）；rtp 表列出已加载和已配置世界，可编辑启用开关、玩家/固定中心、最小及最大半径；配置表单提供默认 RTP 半径、避开群系、尝试次数、领地选项及 back 搜索半径等，保存后自动重载。
 - 所有管理操作写审计日志。
+- `GET /api/ext/teleport/rtp` 额外返回 `npc_schedule_enabled`、`npc_schedule_timezone`、`npc_schedule_periods`、`npc_open`、`npc_schedule_summary`、`npc_timezone_effective` 和 `npc_schedule_error`；同一世界的编辑接口接受前三项，时间段支持字符串列表或换行/逗号分隔文本。格式错误拒绝整次修改，不会部分保存其他字段。

@@ -17,11 +17,13 @@ import enMaintenanceRewrite from './locales/en-maintenance-rewrite.js'
 import enShellRewrite from './locales/en-shell-rewrite.js'
 import enViewsRewrite from './locales/en-views-rewrite.js'
 import enPanelsRewrite from './locales/en-panels-rewrite.js'
+import enRoadmap from './locales/en-roadmap.js'
 import zhHk from './locales/zh-hk.js'
+import zhHkRoadmap from './locales/zh-hk-roadmap.js'
 import { AUTO_LOCALE, LOCALE_STORAGE_KEY, LOCALE_TAGS, readLocalePreference, resolveLocale } from './utils/locale-preference.js'
 
-const en = { ...enCoreViews, ...enAdminViews, ...enWorkspaces, ...enPanel, ...enBranding, ...enSurvival, ...enTerrain, ...enAiChat, ...enQQAuth, ...enGrimConfig, ...enGrimSchema, ...enSecurity, ...enMarket, ...enShell, ...enMaintenanceRewrite, ...enShellRewrite, ...enViewsRewrite, ...enPanelsRewrite }
-const dictionaries = { zh_HK: zhHk, en_US: en }
+const en = { ...enCoreViews, ...enAdminViews, ...enWorkspaces, ...enPanel, ...enBranding, ...enSurvival, ...enTerrain, ...enAiChat, ...enQQAuth, ...enGrimConfig, ...enGrimSchema, ...enSecurity, ...enMarket, ...enShell, ...enMaintenanceRewrite, ...enShellRewrite, ...enViewsRewrite, ...enPanelsRewrite, ...enRoadmap }
+const dictionaries = { zh_HK: { ...zhHk, ...zhHkRoadmap }, en_US: en }
 
 export const localePreference = ref(readLocalePreference())
 export const locale = ref(resolveLocale(localePreference.value))

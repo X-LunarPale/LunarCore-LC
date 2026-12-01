@@ -1,10 +1,10 @@
 <script setup>
 import { computed } from 'vue'
 import {
-  Activity, AppWindow, ArrowRight, Award, BadgeCheck, BookOpen, Bot, Box, Blocks, Brain,
+  Activity, Apple, AppWindow, ArrowRight, Award, BadgeCheck, BookOpen, Bot, Box, Blocks, Brain,
   CalendarCheck, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronRight,
-  CircleAlert, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Coins, Compass, Download, Eraser, ExternalLink, FileCog,
-  FilePenLine, FileText, Filter, FolderDown, FolderUp, Gamepad2, Gavel, Globe,
+  CircleAlert, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Coins, Compass, Crosshair, Download, Eraser, ExternalLink, FileCog,
+  FilePenLine, FileText, Filter, FlaskConical, FolderDown, FolderUp, Gamepad2, Gavel, Gem, Globe,
   HardDrive, Hourglass, ImageUp, Inbox, Info, KeyRound, Landmark, Languages,
   Layers, LayoutDashboard, Link, ListChecks, Lock, LockKeyhole, LogOut, Map,
   MapPin, Megaphone, MessageCircle, MessageSquareWarning, Moon, Mountain, MountainSnow, Package,
@@ -17,10 +17,10 @@ import {
 
 // Keep the supported panel icons explicit so the initial bundle does not include the full icon library.
 const icons = {
-  Activity, AppWindow, ArrowRight, Award, BadgeCheck, BookOpen, Bot, Box, Blocks, Brain,
+  Activity, Apple, AppWindow, ArrowRight, Award, BadgeCheck, BookOpen, Bot, Box, Blocks, Brain,
   CalendarCheck, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronRight,
-  CircleAlert, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Coins, Compass, Download, Eraser, ExternalLink, FileCog,
-  FilePenLine, FileText, Filter, FolderDown, FolderUp, Gamepad2, Gavel, Globe,
+  CircleAlert, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Coins, Compass, Crosshair, Download, Eraser, ExternalLink, FileCog,
+  FilePenLine, FileText, Filter, FlaskConical, FolderDown, FolderUp, Gamepad2, Gavel, Gem, Globe,
   HardDrive, Hourglass, ImageUp, Inbox, Info, KeyRound, Landmark, Languages,
   Layers, LayoutDashboard, Link, ListChecks, Lock, LockKeyhole, LogOut, Map,
   MapPin, Megaphone, MessageCircle, MessageSquareWarning, Moon, Mountain, MountainSnow, Package,

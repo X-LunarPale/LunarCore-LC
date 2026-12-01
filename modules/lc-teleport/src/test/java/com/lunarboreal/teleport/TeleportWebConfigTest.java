@@ -121,6 +121,33 @@ class TeleportWebConfigTest {
         assertThrows(HttpException.class, () -> call("POST /config", Map.of("back_safe_search_radius", 19), null));
     }
 
+    @Test @SuppressWarnings("unchecked") void npcScheduleRoundTripsThroughWorldApi() throws Exception {
+        call("POST /rtp/{world}/edit", Map.of("npc_schedule_enabled", true,
+                "npc_schedule_timezone", "UTC", "npc_schedule_periods", List.of("00:00-24:00")), "survival");
+        call("GET /rtp", Map.of(), null);
+        var row = ((List<Map<String, Object>>) result().get("items")).getFirst();
+        assertEquals(true, row.get("npc_schedule_enabled"));
+        assertEquals(true, row.get("npc_open"));
+        assertEquals("UTC", row.get("npc_timezone_effective"));
+        assertEquals(List.of("00:00-24:00"), row.get("npc_schedule_periods"));
+        var disk = YamlConfiguration.loadConfiguration(directory.resolve("config.yml").toFile());
+        assertEquals(List.of("00:00-24:00"), disk.getStringList("rtp.worlds.survival.npc-schedule.periods"));
+    }
+
+    @Test void invalidNpcScheduleDoesNotPartiallySaveOtherWorldSettings() {
+        String original = module.config().saveToString();
+        for (Map<String, Object> change : List.of(
+                Map.<String, Object>of("npc_schedule_enabled", true, "npc_schedule_periods", List.of()),
+                Map.<String, Object>of("npc_schedule_timezone", "Invalid/Zone"),
+                Map.<String, Object>of("npc_schedule_periods", List.of("08:00-99:00")))) {
+            Map<String, Object> body = new HashMap<>(change);
+            body.put("center_x", 500);
+            body.put("enabled", false);
+            assertThrows(HttpException.class, () -> call("POST /rtp/{world}/edit", body, "survival"));
+            assertEquals(original, module.config().saveToString());
+        }
+    }
+
     private void call(String route, Map<String, Object> body, String world) throws Exception {
         response = null;
         routes.get(route).handle(proxy(WebContext.class, (name, args) -> switch (name) {

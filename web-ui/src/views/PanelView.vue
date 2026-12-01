@@ -84,6 +84,7 @@ const errorView = {
   ])
 }
 const lazy = loader => defineAsyncComponent({ loader, loadingComponent: loadingView, errorComponent: errorView, delay: 120 })
+const rtpSchedule = lazy(() => import('../components/teleport/TeleportRtpSchedule.vue'))
 const workspaces = {
   maintenance: lazy(() => import('../components/maintenance/MaintenanceWorkspace.vue')),
   antixray: lazy(() => import('../components/antixray/AntixrayWorkspace.vue')),
@@ -145,6 +146,7 @@ async function refreshMenu() {
             </section>
             <TableSection v-if="warpPreview" :section="warpPreview" :namespace="panel.namespace" :active="activeGroup === 'overview'" preview class="panel-section overview-list" />
           </template>
+          <component :is="rtpSchedule" v-if="teleport && group.id === 'settings'" :active="group.id === activeGroup" />
           <section v-for="(section, index) in group.sections" :key="sectionKey(section, index)" :style="spanStyle(section)" class="panel-section">
             <TableSection v-if="section.type === 'table'" :section="section" :namespace="panel.namespace" :active="group.id === activeGroup" :stacked="creator || report" :hide-title="creator || report" />
             <FormSection v-else-if="section.type === 'form'" :section="section" :namespace="panel.namespace" :active="group.id === activeGroup" :hide-title="creator" />

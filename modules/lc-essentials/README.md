@@ -97,6 +97,8 @@
 由 `config.yml` 的 `default-permissions` 声明（PermissionDefault.TRUE），默认：
 `afk, list, ping, seen, kit, getpos, compass, depth, suicide, disposal, worth, sell, near`（均带 `lc.essentials.` 前缀）。
 
+个人末影箱权限 `lc.essentials.enderchest` 也默认授予玩家，可在 LuckPerms 中显式拒绝。`/ec` 与 `/echest` 直接打开原版个人末影箱，数据仍由 Minecraft 保存。入服后显示可点击的「末影箱」入口；`enderchest.show-quick-access: false` 可隐藏。查看他人仍需独立的 `.others`，修改他人内容还需 `.modify`，不会因默认个人权限而开放他人储物空间。
+
 ## 变量
 | 变量 | 说明 |
 |---|---|
