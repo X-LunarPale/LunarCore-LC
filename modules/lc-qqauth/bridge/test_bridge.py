@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 api = types.ModuleType("astrbot.api")
 api.AstrBotConfig = dict
 warnings = []
-api.logger = types.SimpleNamespace(warning=warnings.append)
+api.logger = types.SimpleNamespace(info=lambda _: None, warning=warnings.append)
 events = types.ModuleType("astrbot.api.event")
 events.AstrMessageEvent = object
 class MessageChain:
@@ -183,6 +183,29 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                                                 "monitor_interval_seconds":0})
         with self.assertRaises(ValueError):
             await invalid.initialize()
+
+    async def test_qq_official_alert_restores_group_route_after_restart(self):
+        session = "qqbot:GroupMessage:group-openid"
+        cached_scenes = {}
+        platform = types.SimpleNamespace(
+            meta=lambda: types.SimpleNamespace(name="qq_official"),
+            remember_session_scene=cached_scenes.__setitem__,
+        )
+
+        async def send_message(destination, message):
+            self.assertEqual({"group-openid": "group"}, cached_scenes)
+            self.assertEqual(session, destination)
+            self.assertEqual("server alert", message.text)
+            return True
+
+        def get_platform_inst(platform_id):
+            self.assertEqual("qqbot", platform_id)
+            return platform
+
+        context = types.SimpleNamespace(get_platform_inst=get_platform_inst, send_message=send_message)
+        plugin = bridge.QQAuthBridge(context, {"monitor_session": session, "monitor_qq_official_group": True})
+        self.assertTrue(await plugin._send_alert("server alert"))
+
     async def test_allowlist_and_ordinary_chat(self):
         for config, event in [({}, Event()), ({"group_id":"*"}, Event()), ({"group_id":"g"}, Event(group="wrong")),
                               ({"group_id":"g"}, Event(text="chat"))]:

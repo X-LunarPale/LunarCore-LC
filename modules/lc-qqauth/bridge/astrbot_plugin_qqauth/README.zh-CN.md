@@ -27,6 +27,7 @@ AstrBot 使用 OneBot/NapCat 时，游戏服仍选择 `integration.mode: astrbot
 | `error_reply` | 连接失败时给群里的提示；留空则不回复 |
 | `account_status_prefix`、`emergency_freeze_prefix`、`unfreeze_prefix`、`recovery_prefix`、`server_status_prefix` | 账号查询、冻结、申请解冻、提交恢复码和服务器状态命令的别名 |
 | `monitor_enabled`、`monitor_session` | 启用独立监控并指定管理群会话；默认关闭。会话格式为 `平台ID:GroupMessage:群ID` |
+| `monitor_qq_official_group` | 管理群使用 QQ 官方机器人时开启，并填写该机器人收到的 `group_openid`。群设置需允许机器人主动发言 |
 | `monitor_interval_seconds` | 轮询间隔，默认 5 秒 |
 | `monitor_min_tps`、`monitor_max_mspt` | 性能阈值，默认 TPS 15、MSPT 60 |
 | `monitor_sustain_seconds`、`monitor_failure_seconds` | 性能异常和心跳/连接异常持续时长，默认 60 秒、15 秒 |

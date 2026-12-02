@@ -15,6 +15,9 @@ port. Defaults: poll every 5 seconds, performance duration 60 seconds, outage du
 15 seconds, repeat cooldown 300 seconds. Stale metrics are unavailable; connection
 failure is not claimed to prove a server crash.
 
+For a QQ Official alert group, enable `monitor_qq_official_group` and use the
+bot's `group_openid` in the session. Allow proactive bot messages in that QQ group.
+
 [简体中文说明](README.zh-CN.md)
 
 This plugin connects QQ Official and OneBot/NapCat group messages in AstrBot to the QQAuth module on your Minecraft server. It handles `/验证`, `/解绑`, and `/改密`. It does not use AstrBot's AI model for verification codes.

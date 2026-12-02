@@ -12,6 +12,7 @@
   "server_status_prefix": {"description":"服务器查询命令", "type":"string", "default":"/查询"},
   "monitor_enabled": {"description":"启用服务器异常监控", "type":"bool", "default":false},
   "monitor_session": {"description":"管理组消息会话", "type":"string", "default":"", "hint":"填写管理群的 AstrBot unified_msg_origin，格式为 平台ID:GroupMessage:群ID；仅向此会话发送告警"},
+  "monitor_qq_official_group": {"description":"管理组是 QQ 官方机器人群聊", "type":"bool", "default":false, "hint":"仅在管理组会话末段为该机器人收到的 QQ 群 group_openid 时开启。QQ 群仍需允许机器人主动发言"},
   "monitor_interval_seconds": {"description":"监控轮询间隔秒数", "type":"int", "default":5},
   "monitor_min_tps": {"description":"TPS 告警阈值", "type":"float", "default":15.0},
   "monitor_max_mspt": {"description":"MSPT 告警阈值", "type":"float", "default":60.0},

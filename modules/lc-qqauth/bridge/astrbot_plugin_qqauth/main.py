@@ -162,7 +162,12 @@ class QQAuthBridge(Star):
         self._monitor_task = None
 
     async def initialize(self):
-        if self.config.get("monitor_enabled", False) and str(self.config.get("monitor_session", "")).strip():
+        monitor_session = str(self.config.get("monitor_session", "")).strip()
+        if self.config.get("monitor_enabled", False) and monitor_session:
+            if self.config.get("monitor_qq_official_group", False):
+                platform_id, separator, group_openid = monitor_session.partition(":GroupMessage:")
+                if not platform_id or not separator or not group_openid or ":" in group_openid:
+                    raise ValueError("Invalid QQ Official group monitor_session")
             for key, default, minimum, maximum in [
                 ("monitor_interval_seconds", 5, 1, 60), ("monitor_min_tps", 15, 0, 20),
                 ("monitor_max_mspt", 60, 1, 60000), ("monitor_sustain_seconds", 60, 1, 3600),
@@ -172,6 +177,7 @@ class QQAuthBridge(Star):
                 if not math.isfinite(value) or not minimum <= value <= maximum:
                     raise ValueError("Invalid " + key)
             self._monitor_task = asyncio.create_task(self._monitor_loop(), name="qqauth-server-monitor")
+            logger.info("QQAuth 独立监控已启动")
 
     @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP |
                                   filter.PlatformAdapterType.QQOFFICIAL |
@@ -281,6 +287,21 @@ class QQAuthBridge(Star):
             raise ValueError("Invalid bridge response")
         return result
 
+    async def _send_alert(self, text):
+        session = str(self.config["monitor_session"]).strip()
+        if self.config.get("monitor_qq_official_group", False):
+            platform_id, _, group_openid = session.partition(":GroupMessage:")
+            platform = self._context.get_platform_inst(platform_id)
+            if platform is None:
+                return False
+            remember_scene = getattr(platform, "remember_session_scene", None)
+            if (platform.meta().name not in ("qq_official", "qq_official_webhook")
+                    or not callable(remember_scene)):
+                raise ValueError("QQ Official group routing is unavailable on this adapter")
+            # The configured group openid restores the route before any incoming event.
+            remember_scene(group_openid, "group")
+        return await self._context.send_message(session, MessageChain().message(text))
+
     async def _monitor_loop(self):
         alarm = HealthAlarm(self.config)
         pending = []
@@ -297,8 +318,7 @@ class QQAuthBridge(Star):
                 pending = pending[-10:]
                 while pending and not self._closed:
                     try:
-                        sent = await self._context.send_message(str(self.config["monitor_session"]).strip(),
-                                                               MessageChain().message(pending[0]))
+                        sent = await self._send_alert(pending[0])
                         if sent is False:
                             break
                         pending.pop(0)
