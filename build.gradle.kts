@@ -48,6 +48,10 @@ allprojects {
     version = lcVersion
 
     repositories {
+        // Hosted runners share outbound IPs and can hit Maven Central's rate limit.
+        if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         // Paperweight also registers repositories; keep Paper's artifacts on its public Maven repository.
         exclusiveContent {
