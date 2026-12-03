@@ -8,7 +8,23 @@ import java.util.Map;
 import java.util.UUID;
 
 record PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId, String targetName,
-                    Category category, long createdAt, ReplayStatus replayStatus) {
+                    Category category, long createdAt, ReplayStatus replayStatus, ReviewStatus reviewStatus,
+                    String assignee, String resolution) {
+    PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId, String targetName,
+                 Category category, long createdAt, ReplayStatus replayStatus) {
+        this(id, reporterId, reporterName, targetId, targetName, category, createdAt, replayStatus,
+                ReviewStatus.PENDING, "", "");
+    }
+
+    enum ReviewStatus {
+        PENDING, IN_PROGRESS, CLOSED
+    }
+
+    PlayerReport withReview(ReviewStatus status, String owner, String note) {
+        return new PlayerReport(id, reporterId, reporterName, targetId, targetName, category, createdAt,
+                replayStatus, status, owner, note);
+    }
+
     enum Category {
         CHEATING("作弊", Material.IRON_SWORD),
         HARASSMENT("骚扰或辱骂", Material.WRITABLE_BOOK),
@@ -30,7 +46,7 @@ record PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId
 
         static Map<String, String> labels() {
             var result = new LinkedHashMap<String, String>();
-            for (Category category : values()) result.put(category.name(), category.label);
+            for (Category category : values()) result.put(category.name(), category.label, assignee);
             return result;
         }
     }
@@ -40,7 +56,8 @@ record PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId
     }
 
     PlayerReport withReplayStatus(ReplayStatus status) {
-        return new PlayerReport(id, reporterId, reporterName, targetId, targetName, category, createdAt, status);
+        return new PlayerReport(id, reporterId, reporterName, targetId, targetName, category, createdAt,
+                status, reviewStatus, assignee, resolution);
     }
 
     String replayFilename() {
@@ -49,6 +66,6 @@ record PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId
 
     String searchable() {
         return String.join(" ", id.toString(), reporterName, reporterId.toString(), targetName, targetId.toString(),
-                category.name(), category.label).toLowerCase(Locale.ROOT);
+                category.name(), category.label, assignee).toLowerCase(Locale.ROOT);
     }
 }

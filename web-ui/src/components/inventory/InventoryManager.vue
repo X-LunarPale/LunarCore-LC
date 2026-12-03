@@ -8,7 +8,7 @@ import { requireSuccess } from '../../utils/panel'
 import MinecraftTextPreview from '../text-preview/MinecraftTextPreview.vue'
 import InventoryItemIcon from './InventoryItemIcon.vue'
 import { t } from '../../i18n'
-import { INVENTORY_GROUPS, customDataText, draftErrors, enchantmentName, itemDraft, materialName, slotLabel } from './inventory'
+import { INVENTORY_GROUPS, customDataText, draftErrors, enchantmentName, itemDraft, materialName, searchInventory, slotLabel } from './inventory'
 
 const props = defineProps({ modelValue: Boolean, player: { type: Object, default: null } })
 const emit = defineEmits(['update:modelValue'])
@@ -27,6 +27,8 @@ const busy = computed(() => loading.value || saving.value)
 const canEdit = computed(() => auth.can('core.players.inventory.manage'))
 const selected = computed(() => snapshot.value?.slots.find(item => item.slot === selectedSlot.value))
 const catalog = computed(() => snapshot.value?.enchantments || [])
+const search = ref('')
+const results = computed(() => searchInventory(snapshot.value?.slots || [], catalog.value, search.value))
 const selectedData = computed(() => customDataText(selected.value?.customData))
 const dirty = computed(() => selected.value && !selected.value.empty && JSON.stringify(draft) !== JSON.stringify(itemDraft(selected.value)))
 const validation = computed(() => selected.value && !selected.value.empty ? draftErrors(draft, selected.value, catalog.value) : [])
@@ -123,6 +125,7 @@ watch(() => [props.modelValue, props.player?.uuid], ([open]) => {
   saving.value = false
   error.value = ''
   snapshot.value = null
+  search.value = ''
   selectedSlot.value = null
   stale.value = false
   if (open && auth.can('core.players.inventory.view')) load(false)
@@ -150,12 +153,20 @@ onUnmounted(() => { generation++; window.removeEventListener('beforeunload', bef
     <div v-loading="loading" class="inventory-workspace">
       <template v-if="snapshot">
         <div class="inventory-board">
+          <div class="inventory-search">
+            <el-input v-model="search" clearable :placeholder="t('搜索材质 ID、物品名称或附魔')" :aria-label="t('搜索材质 ID、物品名称或附魔')">
+              <template #prefix><Icon name="search" :size="15" /></template>
+            </el-input>
+            <span role="status" class="muted">
+              {{ results ? t('匹配 {slots} 格，共 {amount} 件', { slots: results.matches.size, amount: results.amount }) : '' }}
+            </span>
+          </div>
           <section v-for="group in INVENTORY_GROUPS" :key="group.id" class="inventory-group" :aria-label="t(group.label)">
             <h3>{{ t(group.label) }}</h3>
             <div class="inventory-grid-scroll">
               <div class="inventory-grid" :class="`inventory-grid-${group.id}`">
                 <button v-for="slot in group.slots" :key="slot" type="button" class="inventory-slot"
-                  :class="{ selected: selectedSlot === slot, empty: itemAt(slot).empty, enchanted: itemAt(slot).enchantments?.length }"
+                  :class="{ selected: selectedSlot === slot, matched: results?.matches.has(slot), empty: itemAt(slot).empty, enchanted: itemAt(slot).enchantments?.length }"
                   :aria-label="itemTitle(slot)" :aria-pressed="selectedSlot === slot" :title="itemTitle(slot)" :disabled="busy" @click="selectSlot(slot)">
                   <span class="slot-number">{{ group.id === 'equipment' ? labelFor(slot) : slot < 9 ? slot + 1 : slot - 8 }}</span>
                   <InventoryItemIcon v-if="!itemAt(slot).empty" :type="itemAt(slot).type" />
@@ -212,6 +223,10 @@ onUnmounted(() => { generation++; window.removeEventListener('beforeunload', bef
 <style scoped>
 .inventory-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; font-size:12px; }
 .inventory-toolbar .el-button { width:36px; padding:0; }
+.inventory-search { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin-bottom:16px; font-size:12px; }
+.inventory-search .el-input { flex:1; min-width:min(100%, 200px); }
+.inventory-slot.matched::after { content:""; position:absolute; top:3px; right:3px; width:7px; height:7px; border-radius:50%; background:var(--el-color-success); }
+.inventory-slot.matched { background:var(--el-color-success-light-9); }
 .inventory-error { margin-bottom:16px; }
 .inventory-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,340px); gap:28px; min-height:320px; align-items:start; }
 .inventory-board,.inventory-group,.inventory-editor { min-width:0; }

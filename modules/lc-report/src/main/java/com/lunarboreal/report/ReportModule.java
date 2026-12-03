@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
+import java.util.stream.Stream;
 
 public final class ReportModule extends LcModule implements Listener {
     static final String PERMISSION = "lc.report.use";
@@ -63,13 +65,14 @@ public final class ReportModule extends LcModule implements Listener {
             public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
                 if (!(sender instanceof Player player) || args.length != 1) return List.of();
                 String prefix = args[0].toLowerCase(Locale.ROOT);
-                return Bukkit.getOnlinePlayers().stream()
+                var targets = Bukkit.getOnlinePlayers().stream()
                         .filter(target -> canReport(player, target))
-                        .map(Player::getName)
+                        .map(Player::getName);
+                return Stream.concat(Stream.of("mine"), targets).distinct()
                         .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
                         .sorted(String.CASE_INSENSITIVE_ORDER).toList();
             }
-        }.description("举报在线玩家").usage("/report [玩家]").playerOnly(true));
+        }.description("举报在线玩家").usage("/report [玩家] | /report mine [页码]").playerOnly(true));
         new ReportWeb(this).register();
     }
 
@@ -105,9 +108,45 @@ public final class ReportModule extends LcModule implements Listener {
             msg(player, "error.unavailable");
         } else if (args.length == 0) {
             menu.choosePlayer(player, 0);
+        } else if ("mine".equalsIgnoreCase(args[0])) {
+            showMine(player, args);
         } else {
             chooseCategory(player, Bukkit.getPlayerExact(String.join(" ", args)));
         }
+    }
+
+    private void showMine(Player player, String[] args) {
+        int page;
+        try {
+            page = args.length == 1 ? 1 : Integer.parseInt(args[1]);
+        } catch (NumberFormatException invalid) {
+            page = 0;
+        }
+        if (page < 1 || args.length > 2) {
+            msg(player, "mine.usage");
+            return;
+        }
+        var reports = store.entries().stream().filter(report -> report.reporterId().equals(player.getUniqueId()))
+                .sorted(Comparator.comparingLong(PlayerReport::createdAt).reversed().thenComparing(PlayerReport::id))
+                .toList();
+        if (reports.isEmpty()) {
+            msg(player, "mine.empty");
+            return;
+        }
+        int size = 5;
+        int pages = Math.ceilDiv(reports.size(), size);
+        if (page > pages) {
+            msg(player, "mine.page-range", "pages", pages);
+            return;
+        }
+        msg(player, "mine.header", "page", page, "pages", pages);
+        reports.stream().skip((long) (page - 1) * size).limit(size).forEach(report -> {
+            msg(player, "mine.entry", "id", report.id().toString().substring(0, 8), "target", report.targetName(), "category", component(report.category().messageKey()),
+                    "status", component("mine." + report.reviewStatus().name().toLowerCase(Locale.ROOT)));
+            if (report.reviewStatus() == PlayerReport.ReviewStatus.CLOSED)
+                player.sendMessage(component("mine.resolution").append(Component.text(report.resolution())));
+        });
+        if (page < pages) msg(player, "mine.next", "page", page + 1);
     }
 
     boolean canReport(Player viewer, Player target) {
@@ -249,6 +288,10 @@ public final class ReportModule extends LcModule implements Listener {
 
     List<PlayerReport> reports() {
         return store.entries();
+    }
+
+    ReportStore reportStore() {
+        return store;
     }
 
     PlayerReport report(UUID id) {

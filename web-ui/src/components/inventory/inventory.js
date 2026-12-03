@@ -14,6 +14,24 @@ export function materialName(type) {
   return String(type || '').replace(/^minecraft:/, '').replaceAll('_', ' ').toLowerCase()
 }
 
+export function searchInventory(slots, catalog, query) {
+  const term = query.trim().toLowerCase()
+  if (!term) return null
+  const names = new Map(catalog.map(entry => [entry.key, enchantmentName(entry)]))
+  const matches = new Set()
+  let amount = 0
+  for (const item of slots) {
+    if (item.empty) continue
+    const fields = [item.type, materialName(item.type), item.plainDisplayName ?? item.displayName]
+    for (const { key } of item.enchantments || []) fields.push(key, materialName(key), names.get(key))
+    if (fields.some(field => field?.toLowerCase().includes(term))) {
+      matches.add(item.slot)
+      amount += item.amount
+    }
+  }
+  return { matches, amount }
+}
+
 export function itemIcon(type) {
   const name = String(type || '').toLowerCase()
   if (/sword|axe|pickaxe|shovel|hoe/.test(name)) return 'pickaxe'

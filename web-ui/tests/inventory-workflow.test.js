@@ -109,6 +109,28 @@ test('inventory names match the server length limit and untranslated enchantment
   assert.equal(inventory.enchantmentName({ name: 'enchantment.minecraft.fire_aspect', key: 'minecraft:fire_aspect' }), 'fire aspect')
 })
 
+test('search counts matching stacks once and preserves the selected draft', async context => {
+  const initial = snapshot()
+  initial.slots[0].plainDisplayName = '月光之刃'
+  initial.slots[40] = { slot: 40, empty: false, type: 'minecraft:diamond', amount: 12 }
+  const { state, props } = await environment(context, undefined, undefined, initial)
+  state.draft.displayName = 'unsaved'
+  state.search = ' DIAMOND '
+  assert.deepEqual([...state.results.matches], [0, 40])
+  assert.equal(state.results.amount, 13)
+  for (const query of ['Diamond Sword', '月光', 'sharpness']) {
+    state.search = query
+    assert.deepEqual([...state.results.matches], [0])
+  }
+  state.search = 'no such material'
+  assert.equal(state.results.amount, 0)
+  assert.equal(state.selectedSlot, 0)
+  assert.equal(state.draft.displayName, 'unsaved')
+  props.modelValue = false
+  await settle()
+  assert.equal(state.results, null)
+})
+
 test('saving a named, level-255 item sends only editable fields and the selected slot revision', async context => {
   const env = await environment(context)
   assert.equal(env.state.selectedSlot, 0)

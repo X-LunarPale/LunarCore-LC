@@ -201,6 +201,8 @@ final class PlayerInventoryApi {
         return Json.of("slot", slot, "empty", false, "type", item.getType().getKey().toString(),
                 "amount", item.getAmount(), "maxStackSize", item.getMaxStackSize(),
                 "displayName", meta != null && meta.hasCustomName() ? MM.serialize(meta.customName()) : "",
+                "plainDisplayName", meta != null && meta.hasCustomName()
+                        ? PlainTextComponentSerializer.plainText().serialize(meta.customName()) : "",
                 "displayNameFormat", "minimessage",
                 "damage", meta instanceof Damageable damageable ? damageable.getDamage() : 0,
                 "maxDurability", durability(item, meta), "enchantments", enchantments,

@@ -27,6 +27,7 @@ final class ReportStore implements AutoCloseable {
     private static final long DUPLICATE_WINDOW = Duration.ofMinutes(5).toMillis();
 
     enum Submission { SAVED, COOLDOWN, DUPLICATE }
+    enum ReviewResult { SAVED, MISSING, CONFLICT }
     private record Pair(UUID reporter, UUID target) {}
 
     private final Path directory;
@@ -101,6 +102,29 @@ final class ReportStore implements AutoCloseable {
         });
     }
 
+    CompletableFuture<ReviewResult> claim(UUID id, String actor) {
+        return updateReview(id, PlayerReport.ReviewStatus.PENDING,
+                previous -> previous.withReview(PlayerReport.ReviewStatus.IN_PROGRESS, actor, ""));
+    }
+
+    CompletableFuture<ReviewResult> resolve(UUID id, String note) {
+        return updateReview(id, PlayerReport.ReviewStatus.IN_PROGRESS,
+                previous -> previous.withReview(PlayerReport.ReviewStatus.CLOSED, previous.assignee(), note));
+    }
+
+    private CompletableFuture<ReviewResult> updateReview(UUID id, PlayerReport.ReviewStatus expected,
+                                                         java.util.function.UnaryOperator<PlayerReport> update) {
+        return queue(() -> {
+            PlayerReport previous = entries.get(id);
+            if (previous == null) return ReviewResult.MISSING;
+            if (previous.reviewStatus() != expected) return ReviewResult.CONFLICT;
+            PlayerReport updated = update.apply(previous);
+            write(updated);
+            entries.put(id, updated);
+            return ReviewResult.SAVED;
+        });
+    }
+
     private static boolean recent(long now, Long previous, long window) {
         return previous != null && now - previous < window;
     }
@@ -125,7 +149,9 @@ final class ReportStore implements AutoCloseable {
         return new PlayerReport(id, UUID.fromString(yaml.getString("reporter-id")), reporter,
                 UUID.fromString(yaml.getString("target-id")), target,
                 PlayerReport.Category.valueOf(yaml.getString("category")), yaml.getLong("created-at"),
-                PlayerReport.ReplayStatus.valueOf(yaml.getString("replay-status")));
+                PlayerReport.ReplayStatus.valueOf(yaml.getString("replay-status")),
+                PlayerReport.ReviewStatus.valueOf(yaml.getString("review-status", "PENDING")),
+                yaml.getString("assignee", ""), yaml.getString("resolution", ""));
     }
 
     private void write(PlayerReport report) throws IOException {
@@ -137,6 +163,9 @@ final class ReportStore implements AutoCloseable {
         yaml.set("category", report.category().name());
         yaml.set("created-at", report.createdAt());
         yaml.set("replay-status", report.replayStatus().name());
+        yaml.set("review-status", report.reviewStatus().name());
+        yaml.set("assignee", report.assignee());
+        yaml.set("resolution", report.resolution());
         Path temporary = Files.createTempFile(directory, "report-", ".tmp");
         try {
             Files.writeString(temporary, yaml.saveToString(), StandardCharsets.UTF_8);
