@@ -109,6 +109,7 @@ public final class EssentialsModule extends LcModule {
         // 普通玩家默认拥有的权限（可在 config.yml default-permissions 中调整）
         List<String> defaults = config().getStringList("default-permissions");
         defaultPermissions(defaults.toArray(new String[0]));
+        defaultPermissions("lc.essentials.enderchest");
     }
 
     private String bool(boolean b) {

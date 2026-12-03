@@ -196,6 +196,7 @@ public final class PlayerCommands {
             m.audit(m.actor(s), "invsee", t.getName());
         }).playerOnly(true).usage("<玩家>").description("查看玩家背包"));
         m.reg((Cmd) m.cmd("enderchest", "enderchest", new String[]{"ec", "echest"}, (s, l, a) -> {
+            if (a.length > 1) throw new Cmd.Usage();
             Player p = m.self(s);
             Player t = a.length > 0 ? m.targetOrSelf(s, a, 0, "enderchest") : p;
             p.openInventory(t.getEnderChest());
@@ -203,7 +204,8 @@ public final class PlayerCommands {
                 if (!p.hasPermission("lc.essentials.enderchest.modify")) Guis.READONLY_VIEWERS.add(p.getUniqueId());
                 m.audit(m.actor(s), "enderchest", t.getName());
             }
-        }).playerOnly(true).usage("[玩家]").description("打开末影箱"));
+        }).tab((s, a) -> a.length == 1 && s.hasPermission("lc.essentials.enderchest.others")
+                ? Cmd.players(a[0]) : List.of()).playerOnly(true).usage("[玩家]").description("打开末影箱"));
 
         // ---------------- clear ----------------
         m.reg((Cmd) m.cmd("clear", "clear", new String[]{"ci", "clearinventory"}, (s, l, a) -> {

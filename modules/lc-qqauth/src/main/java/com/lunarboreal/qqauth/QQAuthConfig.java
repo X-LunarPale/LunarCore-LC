@@ -169,6 +169,9 @@ final class QQAuthConfig {
                 case "auth.min-password-length", "auth.max-password-length" -> 64;
                 case "integration.astrbot.port" -> 65535;
                 case "integration.onebot.reconnect-seconds" -> 86400;
+                case "safety.recovery-max-attempts" -> 20;
+                case "safety.recovery-ttl-seconds" -> 3600;
+                case "monitor.stale-seconds" -> 300;
                 default -> 1_000_000;
             };
             return number(value, min, max, key);
@@ -233,6 +236,9 @@ final class QQAuthConfig {
             case "binding.required" -> "强制 QQ 验证";
             case "binding.reminder.enabled" -> "每日绑定提醒";
             case "binding.reminder.timezone" -> "每日提醒时区";
+            case "safety.recovery-ttl-seconds" -> "账号恢复码有效期";
+            case "safety.recovery-max-attempts" -> "账号恢复码错误次数上限";
+            case "monitor.stale-seconds" -> "监控指标有效期";
             case "integration.astrbot.port" -> "QQAuth 桥接端口";
             case "integration.onebot.reconnect-seconds" -> "OneBot 重连间隔";
             default -> key;

@@ -154,6 +154,7 @@ final class CoreApi {
         route("POST", "/api/players/{uuid}/kick", "core.players.manage", this::kick);
         route("POST", "/api/players/{uuid}/message", "core.players.manage", this::message);
         route("POST", "/api/players/{uuid}/command", "core.players.manage", this::playerCommand);
+        new PlayerInventoryApi().register(web);
 
         // ---------- console
         route("GET", "/api/console/history", "core.console.view", ctx -> ctx.json(web.console.history()));

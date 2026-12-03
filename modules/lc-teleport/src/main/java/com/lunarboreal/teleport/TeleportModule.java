@@ -28,6 +28,7 @@ public final class TeleportModule extends LcModule {
     private WarpManager warps;
     private SpawnManager spawns;
     private RtpManager rtp;
+    private NpcRtpSchedules npcSchedules;
     private volatile boolean shutdown;
     private volatile ZoneId spawnZone;
 
@@ -41,6 +42,7 @@ public final class TeleportModule extends LcModule {
         warps = new WarpManager(this);
         spawns = new SpawnManager(this);
         rtp = new RtpManager(this);
+        npcSchedules = new NpcRtpSchedules(this);
 
         spawns.load();
         // 异步建表，完成后回主线程再加载数据（避免远程 MySQL 阻塞主线程）
@@ -77,8 +79,12 @@ public final class TeleportModule extends LcModule {
         registerListener(new TeleportListener(this));
         registerListener(new WarpGui.GuiListener(this));
         runTaskTimer(tpa::tick, 20L, 20L);
+        npcSchedules.reload();
+        runTaskTimer(npcSchedules::tick, 20L, 20L);
 
-        placeholder((player, key) -> switch (key) {
+        placeholder((player, key) -> {
+            if (key.startsWith("rtp_npc_open_")) return String.valueOf(npcSchedules.open(key.substring(13)));
+            return switch (key) {
             case "homes" -> player == null ? "0" : String.valueOf(homes.cached(player.getUniqueId()).size());
             case "homes_max" -> {
                 if (player == null || player.getPlayer() == null) yield String.valueOf(config().getInt("homes.default-limit", 3));
@@ -87,6 +93,7 @@ public final class TeleportModule extends LcModule {
             }
             case "warps" -> String.valueOf(warps.count());
             default -> null;
+            };
         });
 
         new WebSetup(this).register();
@@ -120,6 +127,7 @@ public final class TeleportModule extends LcModule {
         loadSpawnZone();
         spawns.load();
         warps.loadAll();
+        if (npcSchedules != null) npcSchedules.reload();
     }
 
     private void loadSpawnZone() {
@@ -149,6 +157,11 @@ public final class TeleportModule extends LcModule {
     public SpawnManager spawns() { return spawns; }
 
     public RtpManager rtp() { return rtp; }
+
+    public NpcRtpSchedules npcSchedules() {
+        if (npcSchedules == null) npcSchedules = new NpcRtpSchedules(this);
+        return npcSchedules;
+    }
 
     public ZoneId spawnZone() { return spawnZone; }
 

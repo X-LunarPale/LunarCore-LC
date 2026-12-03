@@ -243,6 +243,39 @@ class RtpNpcCommandTest {
         assertTrue(messages.contains("teleport.teleport.land-denied"));
     }
 
+    @Test void closedNpcScheduleRejectsBeforeLoadingAndInvalidScheduleFailsClosed() {
+        String base = "rtp.worlds.survival.npc-schedule.";
+        config.set(base + "enabled", true);
+        config.set(base + "timezone", "Invalid/Zone");
+        config.set(base + "periods", List.of("00:00-24:00"));
+        reject("rtp.npc-closed", "survival", "Alice");
+    }
+
+    @Test void openNpcScheduleStillUsesTheExistingTeleportRules() {
+        String base = "rtp.worlds.survival.npc-schedule.";
+        config.set(base + "enabled", true);
+        config.set(base + "timezone", "UTC");
+        config.set(base + "periods", List.of("00:00-24:00"));
+        execute("survival", "Alice");
+        assertEquals(1, destinations.size());
+        assertTrue(landChecks > 0);
+    }
+
+    @Test void closingScheduleWhileTargetLoadsPreventsFinalTeleport() {
+        Player player = players.get("Alice");
+        World world = worlds.get("survival");
+        CompletableFuture<Location> pending = new CompletableFuture<>();
+        teleports.submit(teleports.request(player, "rtp").warmup(false).charge(false).safe(false)
+                .toAsync(() -> pending).guard(() -> module.npcSchedules().allow(player, world)));
+        config.set("rtp.worlds.survival.npc-schedule.enabled", true);
+        config.set("rtp.worlds.survival.npc-schedule.timezone", "Invalid/Zone");
+        pending.complete(new Location(world, 1, 73, 1));
+        assertTrue(destinations.isEmpty());
+        assertTrue(messages.contains("teleport.rtp.npc-closed"));
+        assertEquals(0, economyCalls);
+        assertEquals(0, teleports.cooldownLeft(player, "rtp"));
+    }
+
     private void reject(String key, String... args) {
         messages.clear();
         execute(args);

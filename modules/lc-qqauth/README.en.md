@@ -2,6 +2,28 @@
 
 [简体中文](README.md)
 
+## Account Safety And External Monitoring
+
+The configured binding group accepts `/账号状态` (own account status), `/紧急冻结`
+(freeze accounts owned by the sender in this group), `/解除冻结` (begin recovery),
+`/恢复 <8-digit code>` and `/查询` (server status). Target player names are not accepted.
+Freezing persists across restarts, revokes authentication and remembered sessions,
+kicks the player and blocks reconnects. Recovery still blocks admission until the bound
+QQ submits a one-use code shown on the game connection screen. Group replies never
+echo codes. Defaults: 300-second lifetime, five incorrect attempts; reconnects reset
+neither. Recovery does not remove an administrator lock or ban, and still requires
+password login. Optional private recovery also requires matching sender identities.
+
+`POST /qqauth/monitor` uses the existing address and token to read immutable main-thread
+samples without waiting for a tick. After `monitor.stale-seconds` (15 by default), old
+metrics are unavailable rather than reported as live. AstrBot independently polls when
+`monitor_enabled` and the management group's `monitor_session` are configured.
+Alerts cover sustained low TPS/high MSPT, stalled heartbeats, outages, process restarts
+and recovery, with persistence thresholds and cooldowns. Connection failure alone cannot
+distinguish a stopped server from network failure. No new Minecraft plugin or port is
+required. Apply Java changes by restarting the game server; reloading QQAuth also works
+but disconnects all players. Reload the existing AstrBot bridge separately.
+
 Install `lc-qqauth.jar` in `plugins/LunarCore/modules/`. Requires Java 25, Paper 26.3 and the matching LunarCore version. Accounts and QQ bindings use the LunarCore database.
 
 Do not enable AuthMe or the standalone QQAuth plugin alongside this module. Existing QQ bindings can be imported; passwords are not imported.

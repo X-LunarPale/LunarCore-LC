@@ -30,6 +30,7 @@ final class AuthCommands {
         if (!m.ready) { sender.sendMessage(m.componentMsg("command.not-ready")); return; }
         if (!(sender instanceof Player p)) { sender.sendMessage(m.componentMsg("command.player-only")); return; }
         UUID id=p.getUniqueId(); String name=p.getName(),ip=m.ip(p);
+        if (m.safetyBlocked(id, name)) { p.sendMessage(m.componentMsg("login.recovery-pending")); return; }
         boolean logged=m.authenticated(p);
         if (Set.of("changepassword","changepass","unregister","logout","unbind").contains(label) && !logged) {
             p.sendMessage(m.componentMsg("command.login-required")); return;
@@ -51,8 +52,10 @@ final class AuthCommands {
         if ((label.equals("register")||label.equals("reg")) && !args[0].equals(args[1])) { p.sendMessage(m.componentMsg("command.password-mismatch")); return; }
         if (logged && Set.of("register","reg","login","l").contains(label)) { p.sendMessage(m.componentMsg("command.already-logged-in")); return; }
         if (!m.busy.add(id)) { p.sendMessage(m.componentMsg("command.busy")); return; }
+        long authenticationEpoch = m.authenticationEpoch(id);
         boolean accepted=m.submit(() -> {
             try {
+                if (m.safetyBlocked(id, name)) { respond(m, id, m.msg("login.recovery-pending")); return; }
                 String reply;
                 AuthService.Result result=null;
                 switch(label) {
@@ -89,12 +92,13 @@ final class AuthCommands {
                 if(result==AuthService.Result.SUCCESS) {
                     if (Set.of("login","l","register","reg").contains(label)) {
                         m.sync(() -> {
-                            if (Bukkit.getPlayer(id) == p && p.isOnline() && m.bindingAllowed(id)) {
+                            if (Bukkit.getPlayer(id) == p && p.isOnline() && m.bindingAllowed(id)
+                                    && !m.safetyBlocked(id, name) && m.authenticationEpoch(id) == authenticationEpoch) {
                                  m.granted.put(id, p);
                                  m.movement.update(p, !m.authenticated(p));
                                  m.remindBinding(p);
                              }
-                            else if (!m.connections.containsKey(id)) m.auth.logout(id);
+                            else if (!m.connections.containsKey(id) || m.authenticationEpoch(id) != authenticationEpoch) m.auth.logout(id);
                         });
                     }
                     m.audit(name,label,"账号认证操作（不记录密码）");

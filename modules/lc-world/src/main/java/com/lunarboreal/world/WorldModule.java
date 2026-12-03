@@ -53,6 +53,7 @@ public final class WorldModule extends LcModule implements Listener {
             if (invalid) logger().severe("部分世界配置无效，已禁用配置写入以保护原文件");
         } catch (Exception e) { logger().severe("无法读取worlds.yml，管理写入已禁用: " + e.getMessage()); }
         registerListener(new DimensionRestrictionListener(this));
+        registerListener(new NetherPortalReturnListener(this));
         registerListener(this);
         new WorldWeb(this).register();
         for (WorldOptions options : List.copyOf(worlds.values())) if (storageReady && options.loadOnStartup()) {

@@ -2,3 +2,5 @@
 prefix: "<green>[<bold>世界管理</bold>]</green> "
 status:
   ready: "世界管理已就緒"
+portal:
+  origin-unavailable: "<red>原來的世界尚未載入或無法使用，請聯絡管理員；已取消下界返回。</red>"

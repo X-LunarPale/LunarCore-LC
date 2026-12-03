@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { api } from '../api'
 import { t } from '../i18n.js'
+import { evaluateMotionPolicy } from '../utils/motion-policy.js'
 
 export const useApp = defineStore('app', {
   state: () => ({
@@ -8,6 +9,7 @@ export const useApp = defineStore('app', {
     collapsed: localStorage.getItem('lc-collapsed') === '1',
     liquidGlass: localStorage.getItem('lc-liquid-glass') === '1',
     fullMotion: localStorage.getItem('lc-full-motion') === '1',
+    ...evaluateMotionPolicy(globalThis.navigator, globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
     panels: [],
     panelsLoaded: false,
     panelsGeneration: 0,
@@ -16,8 +18,8 @@ export const useApp = defineStore('app', {
   }),
   getters: {
     effectsAvailable: (state) => state.info?.webUiEffects === true,
-    liquidGlassEnabled: (state) => state.info?.webUiEffects === true && state.liquidGlass,
-    fullMotionEnabled: (state) => state.info?.webUiEffects === true && state.fullMotion
+    liquidGlassEnabled: (state) => state.info?.webUiEffects === true && state.liquidGlass && state.heavyEffectsAllowed,
+    fullMotionEnabled: (state) => state.info?.webUiEffects === true && state.fullMotion && state.heavyEffectsAllowed && !state.reducedMotion
   },
   actions: {
     setLiquidGlass(enabled) {

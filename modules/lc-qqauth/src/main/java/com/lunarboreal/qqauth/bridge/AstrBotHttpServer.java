@@ -16,14 +16,20 @@ import java.util.logging.Logger;
 public final class AstrBotHttpServer implements AutoCloseable {
     private final AstrBotSettings settings;
     private final GroupProcessor processor;
+    private final java.util.function.Supplier<String> monitor;
     private final Logger log;
     private final byte[] tokenHash;
     private HttpServer server;
     private ThreadPoolExecutor executor;
     private boolean closed;
     public AstrBotHttpServer(Logger log, AstrBotSettings settings, GroupProcessor processor) {
+        this(log, settings, processor, () -> "{\"ok\":true,\"available\":false}");
+    }
+    public AstrBotHttpServer(Logger log, AstrBotSettings settings, GroupProcessor processor,
+                             java.util.function.Supplier<String> monitor) {
         this.log = Objects.requireNonNull(log); this.settings = Objects.requireNonNull(settings);
         this.processor = Objects.requireNonNull(processor); tokenHash = digest(settings.token());
+        this.monitor = Objects.requireNonNull(monitor);
     }
     public synchronized void start() throws IOException {
         if (closed) throw new IllegalStateException("Bridge closed");
@@ -33,6 +39,7 @@ public final class AstrBotHttpServer implements AutoCloseable {
                 new ArrayBlockingQueue<>(settings.queueCapacity()), r -> { Thread t = new Thread(r, "QQAuth-HTTP"); t.setDaemon(true); return t; }, new ThreadPoolExecutor.AbortPolicy());
         try {
             created.createContext("/qqauth/group", this::handle);
+            created.createContext("/qqauth/monitor", this::handle);
             created.setExecutor(pool); created.start(); server = created; executor = pool;
             log.info("QQAuth AstrBot HTTP 已监听 " + created.getAddress() + "，接口 /qqauth/group（独立于 Web/RCON 端口）");
             if (created.getAddress().getAddress().isLoopbackAddress())
@@ -48,7 +55,8 @@ public final class AstrBotHttpServer implements AutoCloseable {
     }
     private void handle(HttpExchange exchange) throws IOException {
         try {
-            if (!"/qqauth/group".equals(exchange.getRequestURI().getPath())) { error(exchange, 404, "not-found"); return; }
+            String path = exchange.getRequestURI().getPath();
+            if (!"/qqauth/group".equals(path) && !"/qqauth/monitor".equals(path)) { error(exchange, 404, "not-found"); return; }
             if (!"POST".equals(exchange.getRequestMethod())) {
                 exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "method-not-allowed"); return;
             }
@@ -60,6 +68,7 @@ public final class AstrBotHttpServer implements AutoCloseable {
             if (supplied == null || !MessageDigest.isEqual(tokenHash, digest(supplied))) {
                 exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer"); error(exchange, 401, "unauthorized"); return;
             }
+            if ("/qqauth/monitor".equals(path)) { send(exchange, 200, monitor.get()); return; }
             GroupProtocol.Message message;
             try {
                 byte[] data = exchange.getRequestBody().readNBytes(settings.maxBodyBytes() + 1);

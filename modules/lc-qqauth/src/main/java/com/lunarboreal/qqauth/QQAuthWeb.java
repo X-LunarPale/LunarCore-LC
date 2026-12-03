@@ -33,7 +33,13 @@ final class QQAuthWeb {
                 var all=m.auth.accounts().stream().filter(a -> a.name().toLowerCase(Locale.ROOT).contains(q)).sorted(Comparator.comparing(a -> a.name())).toList();
                 int size=Math.max(1,Math.min(100,c.queryInt("size",20))),page=Math.max(1,c.queryInt("page",1));
                 int from=(int)Math.min(all.size(),(long)(page-1)*size);
-                var rows=all.subList(from,Math.min(all.size(),from+size)).stream().map(a -> Map.of("uuid",a.uuid().toString(),"name",a.name(),"locked",a.locked(),"authenticated",m.auth.isAuthenticated(a.uuid()),"createdAt",a.createdAt())).toList();
+                var rows=all.subList(from,Math.min(all.size(),from+size)).stream().map(a -> {
+                    var safety = m.safety == null ? null : m.safety.entry(a.uuid(), a.name()).orElse(null);
+                    return Map.of("uuid",a.uuid().toString(),"name",a.name(),"locked",a.locked(),
+                            "authenticated",!m.safetyBlocked(a.uuid(), a.name()) && m.auth.isAuthenticated(a.uuid()),
+                            "frozen",safety != null,"recoveryPending",safety != null && safety.state() == com.lunarboreal.qqauth.safety.AccountSafety.State.VERIFYING,
+                            "createdAt",a.createdAt());
+                }).toList();
                 c.page(all.size(),rows);
             });
             r.post("/accounts/{name}/{action}","qqauth.manage",c -> {
@@ -69,6 +75,7 @@ final class QQAuthWeb {
         });
         var table=new WebPanel.Table(m.msg("web.table.title"),"accounts").rowKey("uuid")
                 .column("name",m.msg("web.column.name")).column("uuid",m.msg("web.column.uuid")).column("locked",m.msg("web.column.locked"),"bool")
+                .column("frozen", "紧急冻结", "bool").column("recoveryPending", "等待恢复验证", "bool")
                 .column("authenticated",m.msg("web.column.authenticated"),"bool").column("createdAt",m.msg("web.column.created-at"),"datetime");
         for(String action:List.of("lock","unlock","delete","forceunbind"))
             table.rowAction(new WebPanel.Action(action,m.msg("web.action."+action),"accounts/{name}/"+action)

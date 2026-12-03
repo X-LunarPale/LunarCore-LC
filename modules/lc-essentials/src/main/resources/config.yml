@@ -31,6 +31,10 @@ data:
   # 脏数据定时保存间隔（秒）
   save-interval-seconds: 120
 
+enderchest:
+  # 加入服务器后显示可点击的个人末影箱入口；仍由 lc.essentials.enderchest 控制访问
+  show-quick-access: true
+
 # 变量 %lc_essentials_afk% 等布尔值的显示文本
 placeholder:
   'true': 'true'

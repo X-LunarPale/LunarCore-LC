@@ -126,4 +126,10 @@ rtp:
   #     center-z: 0
   #     min-radius: 0
   #     max-radius: 1000
+  #     npc-schedule:
+  #       enabled: true
+  #       timezone: Asia/Hong_Kong  # empty uses the server timezone
+  #       periods: ["08:00-12:00", "18:00-23:30"]  # daily, supports 22:00-02:00
+  #       on-open: []   # console commands, {world} and {state} are replaced
+  #       on-close: []  # reapplied on restart/reload and retried after failure
   worlds: {}

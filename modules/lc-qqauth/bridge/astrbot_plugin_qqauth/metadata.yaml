@@ -1,7 +1,7 @@
 name: astrbot_plugin_qqauth
 display_name: QQAuth 群验证桥接
-desc: 通过 QQ 官方或 OneBot/NapCat 群消息验证、解绑或恢复游戏账号。
-version: 2.1.1
+desc: QQ 账号验证、紧急冻结与恢复、服务器查询和独立异常告警。
+version: 2.2.1
 author: QQAuth contributors / LunarBoreal
 repo: https://github.com/X-LunarPale/astrbot_plugin_qqauth
 support_platforms:

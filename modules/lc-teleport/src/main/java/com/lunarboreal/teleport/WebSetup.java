@@ -118,6 +118,9 @@ final class WebSetup {
                 .section(new WebPanel.Table("随机传送世界 (rtp)", "rtp").rowKey("world").searchable(false)
                         .column("world", "世界")
                         .column("enabled", "启用", "bool")
+                        .column("npc_open", "NPC 当前开放", "bool")
+                        .column("npc_schedule_summary", "NPC 每日开放时间")
+                        .column("npc_timezone_effective", "开放时区")
                         .column("center_on_player", "以玩家为中心", "bool")
                         .column("center", "中心")
                         .column("min", "最小半径", "number")
@@ -354,6 +357,20 @@ final class WebSetup {
                 row.put("max", max);
                 row.put("min_radius", min);
                 row.put("max_radius", max);
+                row.put("npc_schedule_enabled", m.config().getBoolean(base + "npc-schedule.enabled", false));
+                row.put("npc_schedule_timezone", m.config().getString(base + "npc-schedule.timezone", ""));
+                row.put("npc_schedule_periods", m.config().getStringList(base + "npc-schedule.periods"));
+                row.put("npc_open", m.npcSchedules().open(w));
+                row.put("npc_schedule_error", "");
+                try {
+                    NpcRtpSchedule schedule = NpcRtpSchedule.read(m.config(), w);
+                    row.put("npc_schedule_summary", schedule.summary());
+                    row.put("npc_timezone_effective", schedule.zone().getId());
+                } catch (IllegalArgumentException invalid) {
+                    row.put("npc_schedule_summary", "");
+                    row.put("npc_timezone_effective", "");
+                    row.put("npc_schedule_error", invalid.getMessage());
+                }
                 list.add(row);
             }
             return list;
@@ -372,12 +389,27 @@ final class WebSetup {
             if (min < 0 || max <= min) return "半径无效：需要 0 <= 最小 < 最大";
             int centerX = body.containsKey("center_x") ? integer(body.get("center_x"), -RtpManager.MAX_RADIUS, RtpManager.MAX_RADIUS) : m.config().getInt(base + "center-x");
             int centerZ = body.containsKey("center_z") ? integer(body.get("center_z"), -RtpManager.MAX_RADIUS, RtpManager.MAX_RADIUS) : m.config().getInt(base + "center-z");
+            boolean scheduleEnabled = body.containsKey("npc_schedule_enabled") ? bool(body.get("npc_schedule_enabled"))
+                    : m.config().getBoolean(base + "npc-schedule.enabled", false);
+            String timezone = body.containsKey("npc_schedule_timezone")
+                    ? String.valueOf(body.get("npc_schedule_timezone") == null ? "" : body.get("npc_schedule_timezone")).trim()
+                    : m.config().getString(base + "npc-schedule.timezone", "");
+            NpcRtpSchedule schedule;
+            try {
+                schedule = NpcRtpSchedule.parse(scheduleEnabled, timezone,
+                        body.getOrDefault("npc_schedule_periods", m.config().getStringList(base + "npc-schedule.periods")));
+            } catch (IllegalArgumentException invalid) {
+                return invalid.getMessage();
+            }
             m.config().set(base + "center-x", centerX);
             m.config().set(base + "center-z", centerZ);
             if (body.containsKey("enabled")) m.config().set(base + "enabled", bool(body.get("enabled")));
             if (body.containsKey("center_on_player")) m.config().set(base + "center-on-player", bool(body.get("center_on_player")));
             m.config().set(base + "min-radius", min);
             m.config().set(base + "max-radius", max);
+            m.config().set(base + "npc-schedule.enabled", scheduleEnabled);
+            m.config().set(base + "npc-schedule.timezone", timezone);
+            m.config().set(base + "npc-schedule.periods", schedule.values());
             m.saveConfig();
             m.onReload();
             return null;

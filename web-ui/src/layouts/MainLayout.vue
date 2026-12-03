@@ -215,7 +215,7 @@ onUnmounted(() => {
       <button v-if="narrow && mobileOpen" class="mobile-backdrop" :aria-label="t('关闭导航')" tabindex="-1" @click="closeMobile" />
     </Transition>
     <aside ref="sidebar" class="app-sidebar" data-lc-glass :class="{ 'mobile-open': mobileOpen }" :inert="narrow && !mobileOpen || undefined" :aria-hidden="narrow && !mobileOpen || undefined">
-      <GlassSurface v-if="app.liquidGlassEnabled" />
+      <GlassSurface v-if="app.liquidGlassEnabled && (!narrow || mobileOpen)" />
       <div class="sidebar-heading">
         <button v-if="!collapsed" type="button" class="brand" :aria-label="t('返回仪表盘')" :title="brandName" @click="onSelect('/')">
           <img :src="logo" class="brand-logo" alt="" />
@@ -286,7 +286,7 @@ onUnmounted(() => {
       </header>
       <main id="main-content" ref="main" class="app-main" tabindex="-1">
         <router-view v-slot="{ Component, route: current }">
-          <Transition name="route"><component :is="Component" :key="current.name === 'panel' ? current.path : current.fullPath" /></Transition>
+          <Transition name="route" mode="out-in"><component :is="Component" :key="current.name === 'panel' ? current.path : current.fullPath" /></Transition>
         </router-view>
       </main>
     </div>
@@ -322,9 +322,9 @@ onUnmounted(() => {
 .navigation-link > span { min-width: 0; overflow-wrap: anywhere; }
 .navigation-link:hover { color: var(--lc-text); background: var(--el-fill-color); }
 .navigation-link[aria-current="page"] { color: var(--lc-text); background: var(--lc-selected-bg); box-shadow: var(--lc-selection-shadow); font-weight: 600; }
-.navigation-link[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 3px; top: 50%; width: 3px; height: 16px; border-radius: 2px; background: var(--lc-focus-ink); translate: 0 -50%; animation: lc-nav-marker-in var(--motion-standard) var(--motion-spring) both; }
+.navigation-link[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 3px; top: 50%; width: 3px; height: 16px; border-radius: 2px; background: var(--lc-focus-ink); translate: 0 -50%; animation: lc-nav-marker-in var(--motion-standard) var(--motion-spring) backwards; }
 @keyframes lc-nav-marker-in { from { opacity: .4; scale: 1 .52; } to { opacity: 1; scale: 1; } }
-.navigation-link[aria-current="page"] .lc-icon { color: var(--lc-text); animation: lc-selection-in var(--motion-standard) var(--motion-spring) both; }
+.navigation-link[aria-current="page"] .lc-icon { color: var(--lc-text); animation: lc-selection-in var(--motion-standard) var(--motion-spring) backwards; }
 .navigation-link:active { transform: scale(.97, .92); transition: transform var(--motion-press); }
 .navigation-link:focus-visible, .group-toggle:focus-visible { outline-offset: -2px; }
 .group-divider { display: block; height: 1px; margin: 0 9px 10px; background: var(--lc-line); }
@@ -338,7 +338,7 @@ onUnmounted(() => {
 .navigation-collapsed .navigation { padding-top: 5px; }
 .navigation-collapsed .navigation-link { justify-content: center; padding: 9px; min-height: 36px; }
 .app-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.app-header { height: var(--lc-header-height); flex: none; display: flex; align-items: center; gap: 12px; padding: 0 var(--lc-page-gutter); border-bottom: 1px solid var(--lc-line); background: var(--lc-surface); }
+.app-header { min-height:var(--lc-header-height); flex:none; display:flex; align-items:center; gap:12px; padding:env(safe-area-inset-top, 0px) var(--lc-page-gutter) 0; border-bottom:1px solid var(--lc-line); background:var(--lc-surface); }
 .header-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 .connection-status { display: inline-flex; align-items: center; gap: 7px; color: var(--el-color-warning); font-size: 12px; white-space: nowrap; }
 .connection-status.online { color: var(--el-color-success); }
@@ -348,7 +348,7 @@ onUnmounted(() => {
 .account-summary { display: flex; flex-direction: column; gap: 2px; padding: 7px 14px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--lc-line); max-width: 240px; overflow-wrap: anywhere; }
 .account-summary strong { font-size: 13px; font-weight: 600; }
 .account-summary span { color: var(--lc-text-soft); font-size: 11px; }
-.app-main { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--lc-surface); }
+.app-main { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; background:var(--lc-surface); scrollbar-gutter:stable; }
 .app-main:focus { outline: none; }
 .mobile-backdrop { position: fixed; inset: 0; z-index: 29; border: 0; background: #10111266; }
 .backdrop-enter-active, .backdrop-leave-active { transition: opacity var(--motion-fast) ease; }
@@ -356,14 +356,14 @@ onUnmounted(() => {
 @media (max-width: 899px) {
   .app-shell { display: block; }
   .app-body { height: 100%; }
-  .app-sidebar { position: fixed; z-index: 30; inset: 0 auto 0 0; width: 268px; max-width: calc(100vw - 48px); border-radius: 0 var(--lc-radius-shell) var(--lc-radius-shell) 0; transform: translateX(-100%); transition: transform var(--motion-standard) var(--motion-spring-soft); }
+  .app-sidebar { position:fixed; z-index:30; inset:0 auto 0 0; width:268px; max-width:calc(100vw - 48px); padding-top:env(safe-area-inset-top, 0px); padding-bottom:env(safe-area-inset-bottom, 0px); border-radius:0 var(--lc-radius-shell) var(--lc-radius-shell) 0; transform:translateX(-100%); transition:transform var(--motion-standard) var(--motion-spring-soft); }
   .app-sidebar.mobile-open { transform: translateX(0); box-shadow: var(--lc-overlay-shadow); }
-  .app-header { padding: 0 8px; gap: 6px; }
+  .app-header { padding-inline:8px; gap:6px; }
   .header-brand { flex: 1; }
   .header-actions { gap: 0; }
   .user-name, .account-control > .lc-icon:last-child { display: none; }
   .account-control { width: 42px; height: 42px; padding: 0; justify-content: center; }
   .navigation-link { min-height: 44px; }
-  .group-toggle { height: 32px; }
+  .group-toggle { min-height:44px; }
 }
 </style>

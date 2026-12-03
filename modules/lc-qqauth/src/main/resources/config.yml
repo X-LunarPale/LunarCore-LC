@@ -22,6 +22,12 @@ binding:
   max-pending-codes: 10000
   max-per-qq: 1
   per-qq-limits: {}
+safety:
+  recovery-ttl-seconds: 300
+  recovery-max-attempts: 5
+monitor:
+  # Older samples are never reported as live metrics. AstrBot polls independently of server ticks.
+  stale-seconds: 15
 auth:
   enabled: true
   identity-mode: auto # auto follows online-mode; uuid always requires a UUID match; name permits password-verified UUID migration.
@@ -104,6 +110,10 @@ messages:
     authme-conflict: "QQAuth 内置认证不能与 AuthMe 同时启用，请移除 AuthMe；本模块使用独立账号库，不迁移旧密码。"
     reload-instructions: "请使用 /lc module reload qqauth 重建配置、传输和认证状态。"
   login:
+    frozen: "&c账号已紧急冻结\n&f请使用绑定的 QQ 在验证群发送 /解除冻结，按提示完成恢复验证。"
+    recovery-pending: "&e账号等待恢复验证\n&f请重新连接游戏获取恢复码，使用绑定 QQ 在原验证群发送 /恢复 <验证码>。"
+    recovery-required: "&e请完成账号恢复验证\n&f请使用绑定 QQ 在原验证群发送：&e/恢复 {code}\n&f验证码有效期 {ttl} 秒，仅能使用一次，请勿转发。\n&f验证完成后重新连接并使用密码登录。"
+    recovery-throttled: "&c恢复验证暂不可用\n&f错误次数可能已达上限，请等待当前验证码过期后重连；持续失败请联系管理员。"
     bind-required: "&e请先完成 QQ 验证\n&f请在 QQ 群发送：&e/验证 {code}\n&f完成绑定后重新连接。验证码请勿转发。"
     changed: "&e账号认证信息已变化\n&f请重新连接服务器，完成身份验证。"
     identity-mismatch: "&c账号身份不一致\n&f请使用原始名称大小写和认证方式连接。"

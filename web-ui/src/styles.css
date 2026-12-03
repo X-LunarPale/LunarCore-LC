@@ -143,7 +143,7 @@ button:disabled { cursor: not-allowed; }
 .workspace-tabs > button:is([aria-selected="true"], .active, .selected) { color: var(--lc-text); background: var(--lc-selected-bg); box-shadow: var(--lc-selection-shadow); }
 .workspace-tabs > button:active { transform: scale(.96, .91); transition: transform var(--motion-press); }
 .workspace-tabs > button:focus-visible { outline-offset: -3px; }
-.workspace-tabs > button[aria-selected="true"] > .lc-icon { animation: lc-selection-in var(--motion-standard) var(--motion-spring) both; }
+.workspace-tabs > button[aria-selected="true"] > .lc-icon { animation:lc-selection-in var(--motion-standard) var(--motion-spring) backwards; }
 .workspace-section { min-width: 0; padding: 22px 0; border-bottom: 1px solid var(--lc-line); }
 .workspace-section:first-child { padding-top: 0; }
 .workspace-section-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
@@ -178,7 +178,10 @@ button:disabled { cursor: not-allowed; }
 
 /* Element Plus controls use the same density and focus treatment as native controls. */
 .el-card { border-radius: var(--lc-radius-control); box-shadow: none !important; }
-.el-dialog { max-width: calc(100vw - 32px); padding: 24px; border: 1px solid var(--lc-line); border-radius: var(--lc-radius-shell); box-shadow: var(--lc-overlay-shadow); }
+.el-dialog { display:flex; flex-direction:column; max-width:calc(100vw - 32px); max-height:calc(100dvh - var(--el-dialog-margin-top) - 16px); padding:24px; border:1px solid var(--lc-line); border-radius:var(--lc-radius-shell); box-shadow:var(--lc-overlay-shadow); --el-dialog-margin-top:max(16px, 5dvh); }
+.el-dialog__header,.el-dialog__footer { flex:none; }
+.el-dialog__body { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.el-message-box { max-width:calc(100vw - 32px); max-height:calc(100dvh - 32px); overflow-y:auto; }
 .el-dialog__title { font-size: 18px; font-weight: 650; line-height: 1.5; }
 .el-dialog__header { margin-bottom: 18px; }
 .el-message-box { border-radius: var(--lc-radius-shell); box-shadow: var(--lc-overlay-shadow); }
@@ -224,14 +227,23 @@ html.dark :is(.el-button--primary, .el-button--success, .el-button--warning, .el
 
 /* Motion answers navigation and explicit actions. */
 @keyframes lc-selection-in { from { scale: .78; } to { scale: 1; } }
-.route-enter-active, .lc-pane-in { animation: lc-pane-in var(--motion-standard) var(--motion-spring-soft) both; }
+.route-enter-active,.lc-pane-in { animation:lc-pane-in var(--motion-standard) var(--motion-spring-soft) backwards; }
+.route-leave-active { transition:opacity var(--motion-fast) var(--motion-out); }
+.route-leave-to { opacity:0; }
 @keyframes lc-pane-in { from { opacity: .55; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
-.el-popper[role="menu"] { animation: lc-menu-in var(--motion-standard) var(--motion-spring) both; }
+.el-popper { --lc-menu-origin:center top; }
+.el-popper[data-popper-placement^="top"] { --lc-menu-origin:center bottom; }
+.el-popper[role="menu"] { animation:none; }
+.el-popper :is(.el-dropdown-menu,.el-select-dropdown,.appearance-effects) { transform-origin:var(--lc-menu-origin); animation:lc-menu-in var(--motion-standard) var(--motion-spring) backwards; }
 @keyframes lc-menu-in { from { opacity: .35; scale: .94; } to { opacity: 1; scale: 1; } }
 .dialog-fade-enter-active { animation-duration: var(--motion-standard); }
-.dialog-fade-enter-active .el-dialog { animation: lc-dialog-in var(--motion-standard) var(--motion-spring) both; }
+.dialog-fade-enter-active .el-overlay-dialog,.dialog-fade-leave-active .el-overlay-dialog { animation:none; }
+.dialog-fade-enter-active .el-dialog { animation:lc-dialog-in var(--motion-standard) var(--motion-spring) backwards; }
 .dialog-fade-leave-active { animation-duration: var(--motion-fast); }
-.dialog-fade-leave-active .el-dialog { animation: lc-dialog-out var(--motion-fast) var(--motion-out) both; }
+.dialog-fade-leave-active .el-dialog { animation:lc-dialog-out var(--motion-fast) var(--motion-out) forwards; }
+.fade-in-linear-enter-active .el-message-box { animation:lc-dialog-in var(--motion-standard) var(--motion-spring) backwards; }
+.fade-in-linear-leave-active .el-message-box { animation:lc-dialog-out var(--motion-fast) var(--motion-out) forwards; }
+.fade-in-linear-enter-active .el-overlay-message-box,.fade-in-linear-leave-active .el-overlay-message-box { animation:none; }
 @keyframes lc-dialog-in { from { opacity: .4; translate: 0 -8px; scale: .95; } to { opacity: 1; translate: 0 0; scale: 1; } }
 @keyframes lc-dialog-out { from { opacity: 1; } to { opacity: 0; translate: 0 -5px; } }
 @media (max-width: 1100px) { :root { --lc-page-gutter: 24px; } }
@@ -244,6 +256,11 @@ html.dark :is(.el-button--primary, .el-button--success, .el-button--warning, .el
   .workspace-tabs { margin-bottom: 20px; }
   .workspace-tabs > button { min-height: 44px; }
   .workspace-section-header { flex-wrap: wrap; gap: 12px; }
+  .el-dialog { max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); padding:20px; --el-dialog-margin-top:8px; }
+  .el-dialog__headerbtn { width:44px; height:44px; }
+  .el-form-item :is(.el-input__wrapper,.el-select__wrapper),.el-form-item .el-input-number { min-height:40px; }
+  .el-dialog__footer > .el-button { min-height:44px; }
+  .el-table__body-wrapper { overscroll-behavior-x:contain; }
 }
 @media (max-width: 480px) {
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
@@ -256,6 +273,7 @@ html.dark :is(.el-button--primary, .el-button--success, .el-button--warning, .el
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+html.lc-reduced-motion *,html.lc-reduced-motion *::before,html.lc-reduced-motion *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
 @media (forced-colors: active) {
   .el-input__wrapper.is-focus, .el-textarea__inner:focus, .el-select__wrapper.is-focused { outline: 2px solid Highlight; outline-offset: -2px; }
   .workspace-tabs > button[aria-selected="true"], .navigation-link[aria-current="page"] { box-shadow: none; color: Highlight; }
