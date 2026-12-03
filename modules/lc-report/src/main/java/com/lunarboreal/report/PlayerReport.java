@@ -46,7 +46,7 @@ record PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId
 
         static Map<String, String> labels() {
             var result = new LinkedHashMap<String, String>();
-            for (Category category : values()) result.put(category.name(), category.label, assignee);
+            for (Category category : values()) result.put(category.name(), category.label);
             return result;
         }
     }
