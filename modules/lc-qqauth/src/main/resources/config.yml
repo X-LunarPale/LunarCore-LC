@@ -85,6 +85,7 @@ messages:
     success: "&a[认证] 操作成功。"
     unbind-code: "&e解除 QQ 绑定\n&f请使用绑定的 QQ 在群内发送：&e/解绑 {code}\n&e验证完成后，当前游戏连接将断开。\n&f验证码请勿转发。"
   group:
+    server-name: "LunaAzure · 琉月·冰澜"
     bind-success: "{player} 验证成功，可继续游戏。"
     failed: "验证未完成：{status}。请检查有效期、绑定 QQ 和配额。"
     not-ready: "QQAuth 正在加载，请稍后重试。"
@@ -170,9 +171,16 @@ messages:
       unlock: "解锁"
     column:
       authenticated: "已登录"
+      ban-status-known: "封禁状态可用"
+      banned: "已封禁"
+      ban-reason: "封禁原因"
+      ban-expires-at: "封禁到期"
       created-at: "注册时间"
-      locked: "锁定"
+      frozen: "紧急冻结"
+      frozen-at: "冻结时间"
+      locked: "管理员锁定"
       name: "玩家"
+      recovery-pending: "等待恢复验证"
       uuid: "UUID"
     configuration-description: "保存提示消息后立即生效；其他设置需重载认证模块。可导入旧 QQ 绑定，旧密码不会迁移。"
     confirm:

@@ -4,7 +4,7 @@ import { Ellipsis } from 'lucide-vue-next'
 import { api } from '../../api'
 import { t } from '../../i18n'
 import { useAuth } from '../../stores/auth'
-import { formatDateTime } from '../../utils/format'
+import { formatDateTime, formatDuration } from '../../utils/format'
 import { useAutoRefresh } from '../../utils/autoRefresh'
 import { latestRequest, panelText, requireSuccess } from '../../utils/panel'
 import ActionRunner from '../panel/ActionRunner.vue'
@@ -83,6 +83,14 @@ function search() {
   loadAccounts()
 }
 
+function signedIn(account) {
+  return account.authenticated && !account.frozen && !account.recoveryPending && !account.locked && !account.banned
+}
+
+function banRemaining(account) {
+  return Number(account.banExpiresAt) > 0 ? formatDuration(Math.max(0, Number(account.banExpiresAt) - Date.now())) : t('永久')
+}
+
 function runAction(id, row) {
   if (!canManage.value || state.error) return
   const action = actions.value[id]
@@ -129,11 +137,29 @@ onBeforeUnmount(() => { beginAccounts(); beginStats() })
       <p v-if="state.error" class="qq-error" role="alert">{{ state.error }} <el-button link type="primary" @click="refresh">{{ t('重试') }}</el-button></p>
       <div v-else class="account-list" v-loading="state.loading">
         <div v-if="state.items.length" class="list-header" :class="{ readonly: !canManage }" aria-hidden="true">
-          <span>{{ t('玩家 / UUID') }}</span><span>{{ t('账号状态') }}</span><span>{{ t('注册时间') }}</span><span v-if="canManage">{{ t('管理操作') }}</span>
+          <span>{{ t('玩家') }}</span><span>{{ t('账号状态') }}</span><span>{{ t('注册时间') }}</span><span v-if="canManage">{{ t('管理操作') }}</span>
         </div>
         <div v-for="account in state.items" :key="account.uuid" class="account-row" :class="{ readonly: !canManage }">
-          <div class="identity"><strong>{{ account.name }}</strong><span class="uuid" :title="account.uuid">{{ account.uuid }}</span></div>
-          <div class="account-state"><span class="state-label">{{ t('账号状态') }}</span><div class="badges"><span class="badge" :class="account.locked ? 'locked' : 'normal'">{{ t(account.locked ? '已锁定' : '可登录') }}</span><span class="badge" :class="account.authenticated ? 'online' : 'offline'">{{ t(account.authenticated ? '已登录' : '未登录') }}</span></div></div>
+          <div class="identity"><strong>{{ account.name }}</strong></div>
+          <div class="account-state">
+            <span class="state-label">{{ t('账号状态') }}</span>
+            <div class="badges">
+              <span v-if="account.recoveryPending" class="badge recovering">{{ t('等待恢复验证') }}</span>
+              <span v-else-if="account.frozen" class="badge frozen">{{ t('已冻结') }}</span>
+              <span v-if="account.banned" class="badge frozen">{{ t('已封禁') }}</span>
+              <span v-else-if="account.banStatusKnown !== true" class="badge offline">{{ t('封禁状态暂不可用') }}</span>
+              <span v-if="account.locked" class="badge locked">{{ t('管理员锁定') }}</span>
+              <span v-if="!account.frozen && !account.recoveryPending && !account.locked && !account.banned && account.banStatusKnown === true" class="badge normal">{{ t('可登录') }}</span>
+              <span class="badge" :class="signedIn(account) ? 'online' : 'offline'">{{ t(signedIn(account) ? '已登录' : '未登录') }}</span>
+            </div>
+            <div v-if="(account.frozen || account.recoveryPending) && Number(account.frozenAt) > 0" class="frozen-at">
+              <span>{{ t('冻结时间') }}</span><time>{{ formatDateTime(account.frozenAt) }}</time>
+            </div>
+            <div v-if="account.banned" class="ban-details">
+              <span v-if="account.banReason" class="ban-reason">{{ t('封禁原因') }}: {{ account.banReason }}</span>
+              <span>{{ t('封禁剩余') }}: {{ banRemaining(account) }}</span>
+            </div>
+          </div>
           <div class="created"><span class="state-label">{{ t('注册时间') }}</span>{{ account.createdAt ? formatDateTime(account.createdAt) : '—' }}</div>
           <div v-if="canManage" class="row-actions">
             <el-button v-if="actions[account.locked ? 'unlock' : 'lock']" size="small" @click="runAction(account.locked ? 'unlock' : 'lock', account)">{{ t(actions[account.locked ? 'unlock' : 'lock'].label) }}</el-button>
@@ -177,17 +203,21 @@ onBeforeUnmount(() => { beginAccounts(); beginStats() })
 .search-tools :deep(.el-input) { min-width: 0; }
 .qq-error { margin: 14px 0; padding: 14px; border-left: 3px solid var(--el-color-danger); color: var(--el-color-danger); background: var(--el-color-danger-light-9); font-size: 12px; line-height: 1.6; }
 .account-list { min-height: 170px; border-top: 1px solid var(--el-border-color); }
-.list-header, .account-row { display: grid; grid-template-columns: minmax(210px, 1.45fr) minmax(160px, .9fr) minmax(125px, .75fr) minmax(195px, auto); align-items: center; column-gap: 18px; }
-.list-header.readonly, .account-row.readonly { grid-template-columns: minmax(210px, 1.45fr) minmax(160px, .9fr) minmax(125px, .75fr); }
+.list-header, .account-row { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(220px, 1.35fr) minmax(125px, .8fr) minmax(195px, auto); align-items: center; column-gap: 18px; }
+.list-header.readonly, .account-row.readonly { grid-template-columns: minmax(130px, 1fr) minmax(220px, 1.35fr) minmax(125px, .8fr); }
 .list-header { padding: 11px 12px; color: var(--lc-text-soft); font-size: 11px; border-bottom: 1px solid var(--el-border-color-light); }
 .account-row { padding: 14px 12px; border-bottom: 1px solid var(--el-border-color-light); min-width: 0; background: var(--lc-surface); }
 .account-row:hover { background: var(--el-fill-color-light); }
 .identity { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .identity strong { font-size: 13px; font-weight: 650; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
-.uuid { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--lc-text-soft); user-select: text; }
+.account-state { min-width: 0; }
 .badges { display: flex; gap: 5px; flex-wrap: wrap; }.badge { display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 4px; white-space: nowrap; font-size: 11px; }
 .badge.normal, .badge.online { color: var(--el-color-success); background: var(--el-color-success-light-9); }
-.badge.locked { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }.badge.offline { color: var(--lc-text-soft); background: var(--el-fill-color); }
+.badge.locked, .badge.recovering { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }.badge.offline { color: var(--lc-text-soft); background: var(--el-fill-color); }
+.badge.frozen { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
+.frozen-at { display: flex; flex-wrap: wrap; gap: 3px 6px; margin-top: 6px; color: var(--lc-text-soft); font-size: 11px; }
+.ban-details { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; color: var(--lc-text-soft); font-size: 11px; line-height: 1.5; }
+.ban-reason { overflow-wrap: anywhere; white-space: pre-wrap; }
 .created { color: var(--lc-text-soft); font-size: 12px; white-space: nowrap; }.state-label { display: none; }
 .row-actions { display: flex; gap: 4px; justify-content: flex-end; min-width: 0; }
 .row-actions :deep(.el-button + .el-button) { margin-left: 0; }.row-actions :deep(.el-button) { font-size: 12px; }
@@ -197,7 +227,7 @@ onBeforeUnmount(() => { beginAccounts(); beginStats() })
 .configuration-note summary { color: var(--lc-text-soft); cursor: pointer; font-weight: 600; width: fit-content; }
 .configuration-note summary:focus-visible { outline: 2px solid var(--lc-focus-ink); outline-offset: 3px; }
 .configuration-note p { margin: 10px 0 0; max-width: 80ch; color: var(--lc-text-soft); line-height: 1.7; }
-@container (max-width: 780px) { .section-heading { align-items: flex-start; flex-wrap: wrap; }.list-header { display: none; }.account-row, .account-row.readonly { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; padding: 12px 0; }.identity .uuid { white-space: normal; overflow-wrap: anywhere; }.created { display: flex; gap: 6px; flex-wrap: wrap; white-space: normal; }.state-label { display: inline; color: var(--lc-text-soft); font-size: 11px; }.account-state .state-label { display: none; }.row-actions { flex-wrap: wrap; } }
+@container (max-width: 780px) { .section-heading { align-items: flex-start; flex-wrap: wrap; }.list-header { display: none; }.account-row, .account-row.readonly { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); row-gap: 8px; padding: 12px 0; }.created { display: flex; gap: 6px; flex-wrap: wrap; white-space: normal; }.state-label { display: inline; color: var(--lc-text-soft); font-size: 11px; }.account-state .state-label { display: none; }.row-actions { flex-wrap: wrap; } }
 @container (max-width: 420px) { .account-row, .account-row.readonly { grid-template-columns: minmax(0, 1fr); }.row-actions { justify-content: flex-start; }.qq-pager { justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .account-row { transition: none; } }
 </style>

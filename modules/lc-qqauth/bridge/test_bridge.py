@@ -7,6 +7,7 @@ import socket
 import ssl
 import sys
 import threading
+import time
 import types
 import unittest
 import urllib.error
@@ -21,6 +22,9 @@ events.AstrMessageEvent = object
 class MessageChain:
     def message(self, text):
         self.text = text
+        return self
+    def use_markdown(self, enabled):
+        self.markdown = enabled
         return self
 events.MessageChain = MessageChain
 class Filters:
@@ -40,8 +44,19 @@ stars.Context = object
 class Star:
     def __init__(self, context): pass
 stars.Star = Star
+web = types.ModuleType("astrbot.api.web")
+class WebRequest:
+    payload = None
+    async def json(self, default=None):
+        return self.payload if self.payload is not None else default
+web.request = WebRequest()
+def json_response(data, status_code=200, headers=None):
+    return types.SimpleNamespace(data=data, status_code=status_code, headers=headers or {})
+web.json_response = json_response
+web.error_response = lambda message, status_code=400: json_response(
+    {"status": "error", "message": message}, status_code=status_code)
 for name, module in [("astrbot", types.ModuleType("astrbot")), ("astrbot.api", api),
-                     ("astrbot.api.event", events), ("astrbot.api.star", stars)]:
+                     ("astrbot.api.event", events), ("astrbot.api.star", stars), ("astrbot.api.web", web)]:
     sys.modules[name] = module
 plugin_root = pathlib.Path(__file__).resolve().parent / "astrbot_plugin_qqauth"
 spec = importlib.util.spec_from_file_location("qqauth_bridge", plugin_root / "main.py")
@@ -55,6 +70,16 @@ class Event:
     def get_sender_id(self): return self.sender
     def stop_event(self): self.stopped = True
     def plain_result(self, text): return text
+
+class SavedConfig(dict):
+    def __init__(self, values=None):
+        super().__init__(values or {})
+        self.saved = []
+        self.fail = False
+    def save_config(self):
+        if self.fail:
+            raise OSError("must not expose private details")
+        self.saved.append(dict(self))
 
 class Tests(unittest.IsolatedAsyncioTestCase):
     def test_command_normalization(self):
@@ -196,6 +221,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({"group-openid": "group"}, cached_scenes)
             self.assertEqual(session, destination)
             self.assertEqual("server alert", message.text)
+            self.assertTrue(message.markdown)
             return True
 
         def get_platform_inst(platform_id):
@@ -205,6 +231,180 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         context = types.SimpleNamespace(get_platform_inst=get_platform_inst, send_message=send_message)
         plugin = bridge.QQAuthBridge(context, {"monitor_session": session, "monitor_qq_official_group": True})
         self.assertTrue(await plugin._send_alert("server alert"))
+
+    def test_web_routes_are_scoped_to_plugin(self):
+        routes = []
+        context = types.SimpleNamespace(register_web_api=lambda *args: routes.append(args))
+        bridge.QQAuthBridge(context, {})
+        self.assertEqual([
+            ("/astrbot_plugin_qqauth/status", ["GET"]),
+            ("/astrbot_plugin_qqauth/settings", ["POST"]),
+            ("/astrbot_plugin_qqauth/test-alert", ["POST"]),
+        ], [(path, methods) for path, _, methods, _ in routes])
+        metadata = (plugin_root / "metadata.yaml").read_text(encoding="utf-8")
+        self.assertIn("version: " + bridge.VERSION, metadata)
+        self.assertIn("target: plugin_page", metadata)
+        self.assertTrue((plugin_root / "views/settings/index.html").is_file())
+
+    async def test_web_settings_preserve_token_and_verification_group(self):
+        config = SavedConfig({"qqauth_token": "private-unit-token", "group_id": "verification-group"})
+        plugin = bridge.QQAuthBridge(None, config)
+        web.request.payload = {"monitor_session": "test-platform:GroupMessage:management-group",
+                               "qqauth_token": ""}
+        response = await plugin.web_settings()
+        self.assertEqual(200, response.status_code)
+        self.assertTrue(response.data["saved"])
+        self.assertEqual("private-unit-token", config["qqauth_token"])
+        self.assertEqual("verification-group", config["group_id"])
+        self.assertEqual("management-group", config["monitor_session"].rsplit(":", 1)[1])
+        self.assertEqual(1, len(config.saved))
+        self.assertTrue(response.data["settings"]["token_configured"])
+        self.assertNotIn("qqauth_token", response.data["settings"])
+        self.assertNotIn("private-unit-token", json.dumps(response.data))
+        web.request.payload = {"qqauth_token": "replacement-token"}
+        response = await plugin.web_settings()
+        self.assertEqual("replacement-token", config.saved[-1]["qqauth_token"])
+        self.assertNotIn("replacement-token", json.dumps(response.data))
+        self.assertEqual("no-store", response.headers["Cache-Control"])
+
+    async def test_web_settings_validation_and_failed_save_leave_config_untouched(self):
+        config = SavedConfig({"qqauth_token": "private-unit-token", "group_id": "g"})
+        plugin = bridge.QQAuthBridge(None, config)
+        original = dict(config)
+        for changes in [
+            None, [], {"unknown": True}, {"monitor_enabled": "true"},
+            {"monitor_interval_seconds": 0}, {"timeout_seconds": 61},
+            {"monitor_min_tps": float("nan")}, {"monitor_sustain_seconds": True},
+            {"monitor_enabled": True}, {"monitor_session": "platform:FriendMessage:user"},
+            {"bind_prefix": "/same", "unbind_prefix": "same"},
+            {"bind_prefix": "绑定 参数"}, {"qqauth_url": "https://user:secret@example.invalid"},
+        ]:
+            web.request.payload = changes
+            response = await plugin.web_settings()
+            self.assertEqual(400, response.status_code, str(changes))
+            self.assertEqual(original, config)
+        self.assertEqual([], config.saved)
+        config.fail = True
+        web.request.payload = {"group_id": "other"}
+        response = await plugin.web_settings()
+        self.assertEqual(500, response.status_code)
+        self.assertEqual(original, config)
+        self.assertNotIn("private", json.dumps(response.data))
+
+    async def test_web_settings_preserve_native_wildcard_disable_semantics(self):
+        config = SavedConfig({"group_id": "verification-group"})
+        plugin = bridge.QQAuthBridge(None, config)
+        web.request.payload = {"group_id": "*"}
+        response = await plugin.web_settings()
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("*", response.data["settings"]["group_id"])
+        self.assertEqual("*", config.saved[-1]["group_id"])
+        plugin._post_json = lambda payload: self.fail("Disabled groups must not forward messages")
+        event = Event(group="any-group", text="/验证 123456")
+        self.assertEqual([], [item async for item in plugin.on_group_message(event)])
+        self.assertFalse(event.stopped)
+
+    async def test_saved_monitor_settings_take_effect_without_reload(self):
+        config = SavedConfig({"qqauth_token": "unit-token", "group_id": "original"})
+        plugin = bridge.QQAuthBridge(None, config)
+        async def wait_for_cancel():
+            await asyncio.Future()
+        plugin._monitor_loop = wait_for_cancel
+        web.request.payload = {"monitor_enabled": True, "monitor_session": "platform:GroupMessage:group"}
+        response = await plugin.web_settings()
+        self.assertEqual(200, response.status_code)
+        task = plugin._monitor_task
+        self.assertFalse(task.done())
+        self.assertTrue(response.data["monitor"]["running"])
+        web.request.payload = {"monitor_enabled": False}
+        response = await plugin.web_settings()
+        self.assertEqual(200, response.status_code)
+        self.assertTrue(task.cancelled())
+        self.assertIsNone(plugin._monitor_task)
+        self.assertFalse(response.data["monitor"]["running"])
+        self.assertEqual("original", config["group_id"])
+        await plugin.terminate()
+
+    async def test_test_alert_uses_existing_plugin_sender_even_when_monitor_disabled(self):
+        plugin = bridge.QQAuthBridge(None, {"monitor_session": "platform:GroupMessage:group"})
+        sent = []
+        async def send(text):
+            sent.append(text)
+            return True
+        plugin._send_alert = send
+        response = await plugin.web_test_alert()
+        self.assertEqual(200, response.status_code)
+        self.assertTrue(response.data["sent"])
+        self.assertEqual(1, len(sent))
+        self.assertIn("QQAuth 测试告警", sent[0])
+        self.assertIsNotNone(plugin._last_alert_at)
+        self.assertIsNone(plugin._monitor_task)
+
+    async def test_test_alert_failure_and_shutdown_are_reported_without_secret_details(self):
+        plugin = bridge.QQAuthBridge(None, {})
+        self.assertEqual(400, (await plugin.web_test_alert()).status_code)
+        plugin.config["monitor_session"] = "platform:GroupMessage:group"
+        async def missing(_): return False
+        plugin._send_alert = missing
+        self.assertEqual(502, (await plugin.web_test_alert()).status_code)
+        async def fail(_): raise ValueError("private-session-and-token")
+        plugin._send_alert = fail
+        response = await plugin.web_test_alert()
+        self.assertEqual(502, response.status_code)
+        self.assertNotIn("private", json.dumps(response.data))
+        await plugin.terminate()
+        self.assertEqual(503, (await plugin.web_test_alert()).status_code)
+        self.assertEqual(503, (await plugin.web_status()).status_code)
+        web.request.payload = {}
+        self.assertEqual(503, (await plugin.web_settings()).status_code)
+
+    async def test_status_never_shows_stale_or_stalled_metrics(self):
+        plugin = bridge.QQAuthBridge(None, {"qqauth_token": "unit-secret"})
+        plugin._monitor_task = asyncio.create_task(asyncio.sleep(60))
+        plugin._last_poll_at = time.time()
+        plugin._snapshot = {"available": True, "tps": 20, "mspt": 40}
+        response = await plugin.web_status()
+        self.assertEqual(20, response.data["monitor"]["sample"]["tps"])
+        self.assertNotIn("unit-secret", json.dumps(response.data))
+        plugin._snapshot["available"] = False
+        response = await plugin.web_status()
+        self.assertIsNone(response.data["monitor"]["sample"]["tps"])
+        plugin._last_poll_at -= 120
+        response = await plugin.web_status()
+        self.assertFalse(response.data["monitor"]["fresh"])
+        self.assertIsNone(response.data["monitor"]["sample"])
+        await plugin.terminate()
+
+    async def test_markdown_reply_toggle_and_old_result_compatibility(self):
+        class MarkdownResult:
+            def __init__(self, text):
+                self.text, self.enabled = text, None
+            def use_markdown(self, enabled):
+                self.enabled = enabled
+                return self
+        plugin = bridge.QQAuthBridge(None, {"group_id": "g"})
+        plugin._post_json = lambda payload: {"ok": True, "handled": True, "reply": "**账号状态**"}
+        for enabled in (True, False):
+            plugin.config["reply_markdown"] = enabled
+            event = Event(text="/账号状态")
+            event.plain_result = MarkdownResult
+            results = [item async for item in plugin.on_group_message(event)]
+            self.assertEqual(1, len(results))
+            self.assertEqual(enabled, results[0].enabled)
+            self.assertTrue(event.stopped)
+        legacy = Event(text="/账号状态")
+        self.assertEqual(["**账号状态**"], [item async for item in plugin.on_group_message(legacy)])
+
+    async def test_alert_honors_disabled_markdown(self):
+        messages = []
+        async def send(_, message):
+            messages.append(message)
+            return True
+        context = types.SimpleNamespace(send_message=send)
+        plugin = bridge.QQAuthBridge(context, {"monitor_session": "platform:GroupMessage:group",
+                                              "reply_markdown": False})
+        self.assertTrue(await plugin._send_alert("test"))
+        self.assertFalse(messages[0].markdown)
 
     async def test_allowlist_and_ordinary_chat(self):
         for config, event in [({}, Event()), ({"group_id":"*"}, Event()), ({"group_id":"g"}, Event(group="wrong")),

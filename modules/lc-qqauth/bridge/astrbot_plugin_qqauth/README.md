@@ -59,3 +59,45 @@ python -B -m unittest discover -s tests -p test_bridge.py -v
 These tests use a local HTTP server, not a real QQ group. Real QQ messages and the Minecraft join flow still need a live check.
 
 Copyright (c) 2026 QQAuth contributors. See [LICENSE](LICENSE).
+
+## Configuration View (2.2.2)
+
+On AstrBot builds supporting plugin views, open **QQAuth 桥接配置** from the plugin's
+details or **Extensions**. The view uses the existing Dashboard login and plugin
+view authorization; it does not open another port.
+
+The page edits the bridge URL, original verification group, all command aliases,
+error reply, Markdown switch, management session and monitoring thresholds.
+The token is write-only: leaving its replacement field empty preserves the current
+value. Management and verification groups are separate settings. Changing the alert
+target preserves the verification group and existing account bindings.
+Saving calls `AstrBotConfig.save_config()` and applies monitoring settings immediately,
+restarting the monitor's observations.
+
+Status includes monitor activity, bridge connectivity, recent polling, available
+TPS/MSPT and notification results. Unsampled, stopped or stale states never display
+old performance metrics. **Send test alert** uses the saved management session and
+the existing plugin `_send_alert()` path, even when monitoring is disabled.
+QQ Official groups must still allow proactive bot messages.
+
+`reply_markdown` defaults to `true` for replies and alerts when supported by the
+message object. Older message objects retain their existing sending behavior.
+
+The host-injected `window.AstrBotPluginView` SDK calls three authenticated APIs under
+`/api/v1/plugins/extensions/astrbot_plugin_qqauth/`:
+
+| Method and Endpoint | Purpose |
+|---|---|
+| `GET status` | Current configuration without the token, plus monitoring state |
+| `POST settings` | Validate and persist existing settings; omitted or empty tokens are preserved |
+| `POST test-alert` | Send a fixed test notification using the saved management session |
+
+From the LunarCore-LC repository root:
+
+```sh
+python -B -m unittest discover -s modules/lc-qqauth/bridge -p test_bridge.py -v
+```
+
+With Playwright and Chromium already available, run
+`python -B modules/lc-qqauth/bridge/verify_webui.py` for desktop/mobile form checks.
+This uses a mock host SDK and never sends actual QQ messages.

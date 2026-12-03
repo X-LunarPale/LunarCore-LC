@@ -58,3 +58,40 @@ python -B -m unittest discover -s tests -p test_bridge.py -v
 这些测试只使用本机临时 HTTP 服务；实际 QQ 群和玩家进服流程仍需接入后验证。
 
 由 QQAuth 协作者共同开发，许可见 [LICENSE](LICENSE)。
+
+## 可视化配置（2.2.2）
+
+在支持插件可视化视图的 AstrBot 中，打开插件详情页的「QQAuth 桥接配置」，
+也可从「扩展功能」进入。页面沿用 AstrBot 的 Dashboard 登录和插件视图鉴权，
+不单独监听端口。
+
+页面可修改桥接地址、原验证群、命令别名、失败回复、Markdown 开关，以及管理组会话、
+监控开关和全部阈值。桥接密钥只支持替换，不会返回现有明文；留空保留原值。
+管理组会话与验证群分别保存，调整告警目标不会变更验证群或已有账号绑定。
+保存通过 `AstrBotConfig.save_config()` 落盘并立即应用，监控状态会重新计算。
+
+「运行状态」显示监控是否运行、桥接连接、最近轮询、可用 TPS/MSPT 和通知结果。
+未采样、停止监控或心跳过期时不展示旧性能指标。「发送测试告警」向已保存的管理组发送
+固定测试消息，沿用插件 `_send_alert()` 和 AstrBot 的当前机器人连接；无需先开启监控。
+发送失败会保留错误提示。QQ 官方管理群仍须允许机器人主动发言。
+
+`reply_markdown` 默认开启；适配器支持时以 Markdown 发送命令回复和告警，不支持该接口的
+旧版本保持原发送方式。验证命令仍在原群处理，不进入 AI 消息流水线。
+
+页面通过宿主注入的 `window.AstrBotPluginView` 调用以下插件 API；
+实际请求路径前缀为 `/api/v1/plugins/extensions/astrbot_plugin_qqauth/`：
+
+| 方法与路径 | 用途 |
+|---|---|
+| `GET status` | 读取不含密钥的配置和监控状态 |
+| `POST settings` | 验证并保存现有配置字段，省略或留空的密钥保持原值 |
+| `POST test-alert` | 使用当前已保存的管理组会话发送测试告警 |
+
+在 LunarCore-LC 仓库根目录运行桥接测试：
+
+```sh
+python -B -m unittest discover -s modules/lc-qqauth/bridge -p test_bridge.py -v
+```
+
+本机已有 Playwright 和 Chromium 时，可运行 `python -B modules/lc-qqauth/bridge/verify_webui.py`
+检查桌面和手机页面。浏览器测试使用宿主接口替身，不向实际 QQ 群发送消息。

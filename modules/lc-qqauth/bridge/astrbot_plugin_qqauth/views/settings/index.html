@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>QQAuth 桥接配置</title>
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header class="page-header">
+        <div><h1>QQAuth 桥接配置</h1><p class="muted" id="version">正在连接 AstrBot</p></div>
+        <button type="button" id="refresh" disabled>刷新状态</button>
+      </header>
+      <p id="notice" class="notice" role="status" aria-live="polite">正在加载配置</p>
+      <section aria-labelledby="status-title">
+        <div class="section-heading"><h2 id="status-title">运行状态</h2><span id="monitor-state" class="state">等待采样</span></div>
+        <dl class="status-grid">
+          <div><dt>桥接连接</dt><dd id="bridge-status">未采样</dd></div>
+          <div><dt>TPS / MSPT</dt><dd id="metrics">暂不可用</dd></div>
+          <div><dt>最近轮询</dt><dd id="last-poll">暂无记录</dd></div>
+          <div><dt>最近通知</dt><dd id="last-alert">暂无记录</dd></div>
+          <div><dt>待发送告警</dt><dd id="pending-alerts">0</dd></div>
+          <div><dt>连接与通知异常</dt><dd id="last-error">无</dd></div>
+        </dl>
+      </section>
+      <form id="settings-form">
+        <fieldset id="fields" disabled>
+          <section aria-labelledby="connection-title">
+            <h2 id="connection-title">游戏服连接</h2>
+            <div class="form-grid">
+              <label class="wide">桥接地址<input name="qqauth_url" type="url" maxlength="2048" required placeholder="http://127.0.0.1:12312/qqauth/group"></label>
+              <label>验证群 ID<input name="group_id" type="text" maxlength="2048" autocomplete="off"><span class="hint">与游戏服验证群一致；QQ 官方机器人使用 group_openid</span></label>
+              <label>替换桥接密钥<input name="qqauth_token" type="password" maxlength="4096" autocomplete="new-password" placeholder="留空保留现有密钥"><span class="hint" id="token-state">密钥状态未知</span></label>
+              <label>连接超时（秒）<input name="timeout_seconds" type="number" min="1" max="60" step="1" required></label>
+              <label>可信证书文件<input name="tls_ca_file" type="text" maxlength="2048" autocomplete="off" placeholder="可选 PEM 文件绝对路径"></label>
+              <label class="wide">连接失败回复<textarea name="error_reply" rows="2" maxlength="2048"></textarea></label>
+              <label class="check wide"><input name="reply_markdown" type="checkbox"><span>使用 Markdown 回复与告警</span></label>
+            </div>
+          </section>
+          <section aria-labelledby="commands-title">
+            <h2 id="commands-title">群命令</h2>
+            <div id="command-fields" class="form-grid commands"></div>
+          </section>
+          <section aria-labelledby="monitor-title">
+            <h2 id="monitor-title">管理组告警</h2>
+            <div class="form-grid">
+              <label class="check wide"><input name="monitor_enabled" type="checkbox"><span>启用服务器异常监控</span></label>
+              <label class="wide">管理组会话<input name="monitor_session" type="text" maxlength="2048" autocomplete="off" placeholder="平台ID:GroupMessage:群ID"><span class="hint">此处是告警目标，与上方验证群独立</span></label>
+              <label class="check wide"><input name="monitor_qq_official_group" type="checkbox"><span>管理组使用 QQ 官方机器人</span></label>
+              <label>轮询间隔（秒）<input name="monitor_interval_seconds" type="number" min="1" max="60" step="1" required></label>
+              <label>重复告警间隔（秒）<input name="monitor_cooldown_seconds" type="number" min="1" max="86400" step="1" required></label>
+              <label>TPS 低于<input name="monitor_min_tps" type="number" min="0" max="20" step="0.1" required></label>
+              <label>MSPT 高于<input name="monitor_max_mspt" type="number" min="1" max="60000" step="0.1" required></label>
+              <label>性能异常持续（秒）<input name="monitor_sustain_seconds" type="number" min="1" max="3600" step="1" required></label>
+              <label>心跳或连接异常持续（秒）<input name="monitor_failure_seconds" type="number" min="1" max="3600" step="1" required></label>
+            </div>
+          </section>
+          <footer class="actions">
+            <button type="submit" id="save" class="primary" disabled>保存配置</button>
+            <button type="button" id="test-alert" disabled>发送测试告警</button>
+            <span class="muted" id="save-state">配置已保存</span>
+          </footer>
+        </fieldset>
+      </form>
+    </main>
+  </body>
+</html>

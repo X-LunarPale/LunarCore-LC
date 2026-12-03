@@ -1,0 +1,79 @@
+:root {
+  font-family: system-ui, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  color: var(--astrbot-color-text, #27272a);
+  background: var(--astrbot-color-background, #fff);
+  font-synthesis: none;
+  --muted: var(--astrbot-color-text-secondary, #71717a);
+  --border: var(--astrbot-color-border, #e4e4e7);
+  --surface: var(--astrbot-color-surface, #fff);
+  --action: #0f766e;
+  --error: #b91c1c;
+  --success: #15803d;
+}
+* { box-sizing: border-box; letter-spacing: 0; }
+body { margin: 0; font-size: 14px; line-height: 1.55; }
+main { max-width: 1024px; margin: 0 auto; padding: 28px 32px 40px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 23px; line-height: 1.35; font-weight: 650; }
+h2 { font-size: 16px; font-weight: 650; }
+.muted, .hint { color: var(--muted); }
+.page-header, .section-heading, .actions { display: flex; align-items: center; gap: 14px; }
+.page-header { justify-content: space-between; margin-bottom: 18px; }
+.page-header p { margin-top: 5px; font-size: 12px; }
+.section-heading { justify-content: space-between; }
+section { padding: 22px 0 25px; border-bottom: 1px solid var(--border); }
+section h2 { margin-bottom: 17px; }
+.section-heading h2 { margin-bottom: 0; }
+.notice { min-height: 24px; padding: 9px 12px; border-left: 3px solid var(--border); background: var(--surface); }
+.notice[data-kind="error"] { color: var(--error); border-color: var(--error); }
+.notice[data-kind="success"] { color: var(--success); border-color: var(--success); }
+.notice:empty { display: none; }
+.state { font-size: 12px; color: var(--muted); }
+.state[data-kind="success"] { color: var(--success); }
+.state[data-kind="error"] { color: var(--error); }
+.status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; margin: 17px 0 0; }
+.status-grid div { min-width: 0; }
+dt { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+dd { margin: 0; overflow-wrap: anywhere; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px 24px; }
+label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wide { grid-column: 1 / -1; }
+input:not([type="checkbox"]), textarea {
+  display: block; width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px;
+  color: inherit; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 5px; font: inherit; line-height: 1.5;
+}
+textarea { resize: vertical; }
+input::placeholder { color: var(--muted); opacity: .8; }
+input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--action); flex: 0 0 auto; }
+.check { flex-direction: row; align-items: center; min-height: 36px; gap: 9px; }
+.hint { font-size: 12px; }
+button {
+  flex-shrink: 0; min-height: 40px; padding: 8px 15px; border: 1px solid var(--border);
+  border-radius: 5px; background: var(--surface); color: inherit; font: inherit;
+  font-weight: 550; line-height: 1.5; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--action); color: var(--action); }
+button.primary { background: var(--action); border-color: var(--action); color: #fff; }
+button.primary:hover:not(:disabled) { background: #115e59; color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
+.actions { padding-top: 22px; flex-wrap: wrap; }
+.actions .muted { margin-left: auto; font-size: 12px; }
+@media (max-width: 640px) {
+  main { padding: 20px 16px 28px; }
+  h1 { font-size: 20px; }
+  .page-header { gap: 10px; align-items: flex-start; }
+  .page-header button { padding: 8px 10px; }
+  .status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); gap: 17px; }
+  .actions .muted { width: 100%; margin-left: 0; }
+  input:not([type="checkbox"]), textarea { font-size: 16px; }
+  button { min-height: 44px; }
+  input:not([type="checkbox"]) { min-height: 44px; }
+  .check { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color 120ms, border-color 120ms; }
+}
