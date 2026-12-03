@@ -7,6 +7,7 @@ import * as inventory from '../src/components/inventory/inventory.js'
 import * as schedules from '../src/components/teleport/schedule.js'
 import { requireSuccess } from '../src/utils/panel.js'
 import { t } from '../src/i18n.js'
+import materialIds from '../src/components/inventory/material-ids.json' with { type: 'json' }
 
 const renderer = vue.createRenderer({
   createElement: type => ({ type, children: [] }),
@@ -55,13 +56,13 @@ async function environment(context, filename = 'inventory/InventoryManager', pro
   const { descriptor } = parse(source)
   const script = compileScript(descriptor, { id: 'workflow', genDefaultAs: '__component' })
   const scope = {
-    ...vue, ...inventory, ...schedules, t, api, requireSuccess,
+    ...vue, ...inventory, ...schedules, t, api, requireSuccess, materialIds,
     useAuth: () => ({ can: permission => permissions.has(permission) }),
     ElMessageBox: messageBox,
     ElMessage: { success: text => notices.push(text) },
     onBeforeRouteLeave: callback => { guards.leave = callback },
     onBeforeRouteUpdate: callback => { guards.update = callback },
-    MinecraftTextPreview: {}
+    MinecraftTextPreview: {}, InventoryItemIcon: {}
   }
   const imports = Object.keys(script.imports)
   for (const name of imports) assert.ok(Object.hasOwn(scope, name), `Missing import: ${name}`)
@@ -80,6 +81,22 @@ test('all 41 inventory slots retain the Minecraft equipment and hotbar mapping',
   assert.equal(new Set(slots).size, 41)
   assert.deepEqual([...slots].sort((a, b) => a - b), Array.from({ length: 41 }, (_, index) => index))
   assert.deepEqual(inventory.INVENTORY_GROUPS[0].slots, [39, 38, 37, 36, 40])
+})
+
+test('inventory icons follow the selected material and fall back for unknown IDs', async context => {
+  const env = await environment(context, 'inventory/InventoryItemIcon', { type: 'minecraft:diamond_sword', size: 32 })
+  const sword = env.state.position
+  assert.ok(sword)
+  env.props.type = 'DIAMOND_SWORD'
+  await settle()
+  assert.deepEqual(env.state.position, sword)
+  env.props.type = 'minecraft:stone'
+  await settle()
+  assert.ok(env.state.position)
+  assert.notEqual(env.state.position.backgroundPosition, sword.backgroundPosition)
+  env.props.type = 'custom:stone'
+  await settle()
+  assert.equal(env.state.position, null)
 })
 
 test('inventory names match the server length limit and untranslated enchantments use readable keys', () => {

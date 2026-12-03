@@ -6,8 +6,9 @@ import { api } from '../../api'
 import { useAuth } from '../../stores/auth'
 import { requireSuccess } from '../../utils/panel'
 import MinecraftTextPreview from '../text-preview/MinecraftTextPreview.vue'
+import InventoryItemIcon from './InventoryItemIcon.vue'
 import { t } from '../../i18n'
-import { INVENTORY_GROUPS, customDataText, draftErrors, enchantmentName, itemDraft, itemIcon, materialName, slotLabel } from './inventory'
+import { INVENTORY_GROUPS, customDataText, draftErrors, enchantmentName, itemDraft, materialName, slotLabel } from './inventory'
 
 const props = defineProps({ modelValue: Boolean, player: { type: Object, default: null } })
 const emit = defineEmits(['update:modelValue'])
@@ -157,7 +158,7 @@ onUnmounted(() => { generation++; window.removeEventListener('beforeunload', bef
                   :class="{ selected: selectedSlot === slot, empty: itemAt(slot).empty, enchanted: itemAt(slot).enchantments?.length }"
                   :aria-label="itemTitle(slot)" :aria-pressed="selectedSlot === slot" :title="itemTitle(slot)" :disabled="busy" @click="selectSlot(slot)">
                   <span class="slot-number">{{ group.id === 'equipment' ? labelFor(slot) : slot < 9 ? slot + 1 : slot - 8 }}</span>
-                  <Icon v-if="!itemAt(slot).empty" :name="itemIcon(itemAt(slot).type)" :size="22" />
+                  <InventoryItemIcon v-if="!itemAt(slot).empty" :type="itemAt(slot).type" />
                   <span v-if="!itemAt(slot).empty" class="slot-type">{{ materialName(itemAt(slot).type).split(' ').at(-1) }}</span>
                   <span v-if="!itemAt(slot).empty" class="slot-amount">{{ itemAt(slot).amount }}</span>
                   <span v-if="itemAt(slot).maxDurability" class="slot-durability" :style="{ '--durability': `${Math.max(0, 1 - itemAt(slot).damage / itemAt(slot).maxDurability) * 100}%` }" />
@@ -169,7 +170,7 @@ onUnmounted(() => { generation++; window.removeEventListener('beforeunload', bef
         <section v-if="selected" class="inventory-editor" :aria-label="selectedLabel">
           <header class="item-heading">
             <div><h3>{{ selectedLabel }}</h3><span class="item-material">{{ selected.empty ? t('空槽位') : selected.type }}</span></div>
-            <Icon v-if="!selected.empty" :name="itemIcon(selected.type)" :size="25" />
+            <InventoryItemIcon v-if="!selected.empty" :type="selected.type" :size="32" />
           </header>
           <el-empty v-if="selected.empty" :description="t('此槽位没有物品')" :image-size="64" />
           <el-form v-else label-position="top" :disabled="!canEdit || busy || stale" @submit.prevent="save">
@@ -222,8 +223,7 @@ onUnmounted(() => { generation++; window.removeEventListener('beforeunload', bef
 .inventory-slot { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; aspect-ratio:1; min-height:50px; min-width:0; overflow:hidden; padding:13px 2px 7px; border:1px solid var(--lc-line); border-radius:5px; background:var(--el-fill-color-extra-light); color:var(--lc-text); cursor:pointer; transition:background-color var(--motion-fast),border-color var(--motion-fast); }
 .inventory-slot:hover { background:var(--el-fill-color); }
 .inventory-slot.selected { border-color:var(--lc-accent); box-shadow:inset 0 0 0 1px var(--lc-accent); background:var(--el-color-primary-light-9); }
-.inventory-slot.enchanted > .lc-icon { color:#8e5fb7; }
-html.dark .inventory-slot.enchanted > .lc-icon { color:#c4a2ef; }
+.inventory-slot.enchanted :deep(.material-icon),.inventory-slot.enchanted > .lc-icon { filter:drop-shadow(0 0 2px #a269e0); }
 .inventory-slot.empty { background:var(--lc-surface); }
 .slot-number { position:absolute; inset:2px auto auto 4px; font-size:9px; line-height:1.3; color:var(--lc-text-soft); }
 .slot-type { display:block; width:100%; overflow:hidden; text-overflow:ellipsis; font-size:8px; line-height:1.3; text-align:center; white-space:nowrap; }
