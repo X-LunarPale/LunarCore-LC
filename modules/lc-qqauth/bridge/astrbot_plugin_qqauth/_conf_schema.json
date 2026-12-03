@@ -21,5 +21,6 @@
   "monitor_cooldown_seconds": {"description":"同一异常重复告警间隔秒数", "type":"int", "default":300},
   "timeout_seconds": {"description":"HTTP 超时秒数（1-60）", "type":"int", "default":5},
   "tls_ca_file": {"description":"HTTPS 自定义可信证书路径（可选）", "type":"string", "default":"", "hint":"例如 FRP 自动 HTTPS 自签名证书的 PEM 绝对路径；保持主机名和证书校验"},
-  "error_reply": {"description":"连接失败时群内回复（留空则不回复）", "type":"string", "default":"QQ 验证服务暂不可用，请稍后重试。"}
+  "error_reply": {"description":"连接失败时群内回复（留空则不回复）", "type":"string", "default":"QQ 验证服务暂不可用，请稍后重试。"},
+  "reply_markdown": {"description":"使用 Markdown 回复与告警", "type":"bool", "default":true, "hint":"QQ 官方适配器支持时按此开关发送；旧版无此能力时保持原有发送方式"}
 }

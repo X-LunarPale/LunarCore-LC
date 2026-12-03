@@ -20,7 +20,10 @@ class ServerHealthTest {
         assertEquals(20_000, snapshot.get("heartbeat_age_ms").getAsLong());
         for (String field : List.of("tps", "mspt", "online", "maximum")) assertTrue(snapshot.get(field).isJsonNull());
         assertTrue(snapshot.getAsJsonArray("worlds").isEmpty());
-        assertTrue(health.describe().contains("暂不可用"));
+        String reply = health.describe();
+        assertTrue(reply.contains("📋 **状态**：⚠ 暂不可用"));
+        assertFalse(reply.contains("extreme"));
+        assertFalse(reply.contains("20.00"));
     }
 
     @Test void validSamplesExposeRuntimeAndLoadedWorldsWithoutNeedingTheMainThread() {
@@ -33,7 +36,13 @@ class ServerHealthTest {
         assertEquals(90_000, snapshot.get("uptime_ms").getAsLong());
         assertEquals("10000", snapshot.get("instance_id").getAsString());
         assertEquals("extreme", snapshot.getAsJsonArray("worlds").get(0).getAsJsonObject().get("name").getAsString());
-        assertTrue(health.describe().contains("19.50"));
+        String reply = health.describe();
+        assertTrue(reply.contains("📋 **状态**：🟢 在线"));
+        assertTrue(reply.contains("👥 **玩家**：5 / 20"));
+        assertTrue(reply.contains("⚡ **TPS**：19.50"));
+        assertTrue(reply.contains("⏱ **MSPT**：40.00 ms"));
+        assertTrue(reply.contains("🕒 **运行时长**：1 分钟 30 秒"));
+        assertTrue(reply.contains("🌐 **世界**：`extreme`（已加载）"));
     }
 
     @Test void missingOrNonFiniteMetricsAreUnavailable() {

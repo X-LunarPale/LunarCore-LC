@@ -1,6 +1,7 @@
 package com.lunarboreal.qqauth;
 
 import com.lunarboreal.api.web.*;
+import com.lunarboreal.api.service.BanService;
 import com.lunarboreal.qqauth.auth.AuthService;
 import java.util.*;
 
@@ -33,12 +34,25 @@ final class QQAuthWeb {
                 var all=m.auth.accounts().stream().filter(a -> a.name().toLowerCase(Locale.ROOT).contains(q)).sorted(Comparator.comparing(a -> a.name())).toList();
                 int size=Math.max(1,Math.min(100,c.queryInt("size",20))),page=Math.max(1,c.queryInt("page",1));
                 int from=(int)Math.min(all.size(),(long)(page-1)*size);
+                BanService bans = m.api().services().get(BanService.class).orElse(null);
                 var rows=all.subList(from,Math.min(all.size(),from+size)).stream().map(a -> {
                     var safety = m.safety == null ? null : m.safety.entry(a.uuid(), a.name()).orElse(null);
-                    return Map.of("uuid",a.uuid().toString(),"name",a.name(),"locked",a.locked(),
-                            "authenticated",!m.safetyBlocked(a.uuid(), a.name()) && m.auth.isAuthenticated(a.uuid()),
+                    boolean banKnown = bans != null;
+                    BanService.Punishment ban = null;
+                    if (bans != null) {
+                        try { ban = bans.activeBan(a.uuid()).filter(value -> value.active() && !value.isExpired()).orElse(null); }
+                        catch (RuntimeException unavailable) { banKnown = false; }
+                    }
+                    var row = new LinkedHashMap<String, Object>(Map.of("uuid",a.uuid().toString(),"name",a.name(),"locked",a.locked(),
+                            "authenticated",ban == null && !m.safetyBlocked(a.uuid(), a.name()) && m.auth.isAuthenticated(a.uuid()),
                             "frozen",safety != null,"recoveryPending",safety != null && safety.state() == com.lunarboreal.qqauth.safety.AccountSafety.State.VERIFYING,
-                            "createdAt",a.createdAt());
+                            "frozenAt",safety == null ? 0L : safety.frozenAt(),
+                            "createdAt",a.createdAt()));
+                    row.put("banStatusKnown", banKnown);
+                    row.put("banned", banKnown ? ban != null : null);
+                    row.put("banReason", ban == null ? "" : Messages.plain(ban.reason()));
+                    row.put("banExpiresAt", ban == null || ban.expiresAt() == null ? 0L : ban.expiresAt());
+                    return row;
                 }).toList();
                 c.page(all.size(),rows);
             });
@@ -74,9 +88,12 @@ final class QQAuthWeb {
             });
         });
         var table=new WebPanel.Table(m.msg("web.table.title"),"accounts").rowKey("uuid")
-                .column("name",m.msg("web.column.name")).column("uuid",m.msg("web.column.uuid")).column("locked",m.msg("web.column.locked"),"bool")
-                .column("frozen", "紧急冻结", "bool").column("recoveryPending", "等待恢复验证", "bool")
-                .column("authenticated",m.msg("web.column.authenticated"),"bool").column("createdAt",m.msg("web.column.created-at"),"datetime");
+                .column("name",m.msg("web.column.name")).column("locked",m.msg("web.column.locked"),"bool")
+                .column("frozen",m.msg("web.column.frozen"),"bool").column("recoveryPending",m.msg("web.column.recovery-pending"),"bool")
+                .column("banStatusKnown",m.msg("web.column.ban-status-known"),"bool").column("banned",m.msg("web.column.banned"),"bool")
+                .column("banReason",m.msg("web.column.ban-reason")).column("banExpiresAt",m.msg("web.column.ban-expires-at"),"datetime")
+                .column("authenticated",m.msg("web.column.authenticated"),"bool").column("frozenAt",m.msg("web.column.frozen-at"),"datetime")
+                .column("createdAt",m.msg("web.column.created-at"),"datetime");
         for(String action:List.of("lock","unlock","delete","forceunbind"))
             table.rowAction(new WebPanel.Action(action,m.msg("web.action."+action),"accounts/{name}/"+action)
                     .permission("qqauth.manage").confirm(m.msg("web.confirm.action")));

@@ -6,6 +6,7 @@ import com.lunarboreal.api.LunarBorealAPI;
 import com.lunarboreal.api.audit.AuditLog;
 import com.lunarboreal.api.database.*;
 import com.lunarboreal.api.module.ModuleDescription;
+import com.lunarboreal.api.service.BanService;
 import com.lunarboreal.qqauth.auth.AuthService;
 import com.lunarboreal.qqauth.auth.SqlAccountRepository;
 import com.lunarboreal.qqauth.binding.*;
@@ -61,6 +62,7 @@ class OptionalVerificationTest {
     private TestDatabase database;
     private Server previousServer;
     private LunarBorealAPI previousApi;
+    private BanService banService;
     private ThreadPoolExecutor immediateWorkers;
 
     @BeforeEach void setup() throws Exception {
@@ -540,6 +542,7 @@ class OptionalVerificationTest {
     @Test void groupAccountStatusOnlyShowsOwnedAccountsAndAdminLocksSurviveRecovery() throws Exception {
         authenticate();
         enableImmediateTasks();
+        useBanService(null);
         module.config().set("integration.group-id", "group");
         Binding binding = new Binding(uuid, "Player", "qq", "group", 1);
         module.bindings.repository().bind(binding, 1);
@@ -547,7 +550,14 @@ class OptionalVerificationTest {
         health.sample(new ServerHealth.Sample(System.currentTimeMillis(), 1, 20, 20.0, 5.0, "Paper", List.of()));
         setField(QQAuthModule.class, module, "health", health);
         String status = module.groupMessage("group", "qq", "/账号状态").reply();
-        assertTrue(status.contains("Player"));
+        assertTrue(status.startsWith("🌙 **LunaAzure · 琉月·冰澜**\n\n**账号状态**"));
+        assertTrue(status.contains("👤 **账号**：`Player`"));
+        assertTrue(status.contains("📋 **状态**：🟢 在线 · 已登录"));
+        assertFalse(status.contains(uuid.toString()));
+        assertFalse(status.contains("UUID"));
+        assertFalse(status.contains("封禁"));
+        assertFalse(status.contains("冻结"));
+        assertFalse(status.contains("管理员锁定"));
         assertFalse(module.groupMessage("group", "other", "/账号状态").reply().contains("Player"));
         assertTrue(module.groupMessage("group", "qq", "/账号状态 Other").reply().contains("格式"));
         module.auth.setLocked("Player", true);
@@ -557,6 +567,79 @@ class OptionalVerificationTest {
         assertTrue(module.groupMessage("group", "qq", "/恢复 " + code).reply().contains("恢复验证完成"));
         assertTrue(module.auth.account("Player").orElseThrow().locked());
         assertEquals(PlayerLoginEvent.Result.KICK_OTHER, checkedLogin().getResult());
+    }
+
+    @Test void accountStatusCombinesFrozenBanAndLockWithoutExposingMarkdownOrUuid() throws Exception {
+        authenticate();
+        enableImmediateTasks();
+        module.config().set("integration.group-id", "group");
+        Binding binding = new Binding(uuid, "Player", "qq", "group", 1);
+        module.bindings.repository().bind(binding, 1);
+        useBanService(new BanService.Punishment(1, BanService.Type.BAN, uuid, "Player", "",
+                "*违规* [详情](https://example.com)\n# 提示", "admin", 0, null, true, null));
+        module.auth.setLocked("Player", true);
+        module.safety.freeze(binding, "QQ:qq");
+        setField(QQAuthModule.class, module, "health", new ServerHealth(15_000));
+
+        String status = module.groupMessage("group", "qq", "/账号状态").reply();
+
+        assertTrue(status.contains("📋 **状态**：🔒 已冻结 · ⛔ 已封禁"));
+        assertTrue(status.contains("🔐 管理员锁定"));
+        assertTrue(status.contains("原因：\\*违规\\* \\[详情\\]\\(https://example\\.com\\) \\# 提示"));
+        assertTrue(status.contains("剩余：永久"));
+        assertTrue(status.contains("⚠ 在线状态暂不可用"));
+        assertFalse(status.contains(uuid.toString()));
+        assertFalse(status.contains("\n封禁："));
+        assertFalse(status.contains("\n冻结："));
+        assertFalse(status.contains("[详情](https://example.com)"));
+    }
+
+    @Test void accountStatusRetainsTimedBanAndRecoveryPendingDetails() throws Exception {
+        enableImmediateTasks();
+        module.config().set("integration.group-id", "group");
+        Binding binding = new Binding(uuid, "Player_Name", "qq", "group", 1);
+        module.bindings.repository().bind(binding, 1);
+        module.safety.freeze(binding, "QQ:qq");
+        module.safety.beginRecovery(binding, "QQ:qq");
+        useBanService(new BanService.Punishment(1, BanService.Type.BAN, uuid, "Player_Name", "",
+                "测试封禁", "admin", 0, System.currentTimeMillis() + 3_600_000, true, null));
+        var health = new ServerHealth(15_000);
+        health.sample(new ServerHealth.Sample(System.currentTimeMillis(), 0, 20, 20.0, 5.0, "Paper", List.of()));
+        setField(QQAuthModule.class, module, "health", health);
+
+        String status = module.groupMessage("group", "qq", "/账号状态").reply();
+
+        assertTrue(status.contains("👤 **账号**：`Player_Name`"));
+        assertTrue(status.contains("🔑 等待恢复验证"));
+        assertTrue(status.contains("⛔ 已封禁（原因：测试封禁，剩余："));
+        assertFalse(status.contains("剩余：永久"));
+        assertTrue(status.contains("⚪ 离线"));
+        assertFalse(status.contains(uuid.toString()));
+    }
+
+    @Test void serverQueryUsesConfiguredHeadingAndDoesNotExposeWorldUuid() throws Exception {
+        enableImmediateTasks();
+        module.config().set("integration.group-id", "group");
+        module.config().set("messages.group.server-name", "Test_Server [联动]");
+        module.applyMessages(module.config());
+        var health = new ServerHealth(15_000);
+        health.sample(new ServerHealth.Sample(System.currentTimeMillis(), 1, 20, 19.5, 40.0, "Paper 26.3",
+                List.of(new ServerHealth.WorldState("extreme_world", "private-world-uuid", "NORMAL", 1))));
+        setField(QQAuthModule.class, module, "health", health);
+
+        String status = module.groupMessage("group", "qq", "/查询").reply();
+
+        assertTrue(status.startsWith("🌙 **Test\\_Server \\[联动\\]**\n\n**服务器状态**"));
+        assertTrue(status.contains("👥 **玩家**：1 / 20"));
+        assertTrue(status.contains("⚡ **TPS**：19.50"));
+        assertTrue(status.contains("⏱ **MSPT**：40.00 ms"));
+        assertTrue(status.contains("`extreme_world`（已加载）"));
+        assertTrue(status.contains("⚙ **版本**：`Paper 26.3`"));
+        assertFalse(status.contains("private-world-uuid"));
+    }
+
+    private void useBanService(BanService.Punishment punishment) {
+        banService = proxy(BanService.class, (method, args) -> method.equals("activeBan") ? Optional.ofNullable(punishment) : null);
     }
 
     private PlayerLoginEvent checkedLogin() {
@@ -612,7 +695,7 @@ class OptionalVerificationTest {
         var plugin = proxy(Plugin.class, (method, args) -> null);
         var audit = proxy(AuditLog.class, (method, args) -> null);
         var services = proxy(com.lunarboreal.api.service.ServiceRegistry.class, (method, args) ->
-                method.equals("get") ? Optional.empty() : null);
+                method.equals("get") ? Optional.ofNullable(args[0] == BanService.class ? banService : null) : null);
         LC.setInstance(proxy(LunarBorealAPI.class, (method, args) -> switch (method) {
             case "plugin" -> plugin;
             case "audit" -> audit;

@@ -330,7 +330,8 @@ public final class QQAuthModule extends LcModule {
     }
 
     private GroupResult safetyCommand(String group, String sender, String command) throws Exception {
-        if (command.equals("查询")) return GroupResult.reply(health.describe());
+        String serverName = msg("group.server-name");
+        if (command.equals("查询")) return GroupResult.reply(GroupReply.heading(serverName, "服务器状态") + health.describe());
         var owned = bindings.repository().findAllByQq(group, sender);
         if (owned.isEmpty()) return GroupResult.reply("当前 QQ 在此群没有绑定游戏账号。");
         if (command.equals("账号状态")) {
@@ -338,22 +339,25 @@ public final class QQAuthModule extends LcModule {
             List<String> rows = new ArrayList<>();
             for (Binding binding : owned.stream().limit(20).toList()) {
                 Player player = connections.get(binding.uuid());
-                String online = !fresh ? "暂不可用" : player == null ? "离线" : authenticated(player) ? "在线，已进入游戏" : "在线，等待登录";
+                String online = !fresh ? "⚠ 在线状态暂不可用" : player == null ? "⚪ 离线"
+                        : authenticated(player) ? "🟢 在线 · 已登录" : "🟡 在线 · 等待登录";
                 var state = safety.entry(binding.uuid(), binding.playerName()).orElse(null);
-                String frozen = state == null ? "未冻结" : state.state() == AccountSafety.State.FROZEN ? "已冻结" : "等待恢复验证";
                 var account = auth.account(binding.playerName());
                 var bans = api().services().get(com.lunarboreal.api.service.BanService.class);
-                String banned = "暂不可用（处罚模块未启用）";
+                List<String> statuses = new ArrayList<>();
+                if (state != null) statuses.add(state.state() == AccountSafety.State.FROZEN ? "🔒 已冻结" : "🔑 等待恢复验证");
                 if (bans.isPresent()) {
                     var ban = bans.get().activeBan(binding.uuid()).filter(value -> !value.isExpired());
-                    banned = ban.map(value -> "已封禁，原因：" + Messages.plain(value.reason())
-                            + "，剩余：" + (value.expiresAt() == null ? "永久" : Math.max(0, value.expiresAt() - System.currentTimeMillis()) / 1000 + " 秒"))
-                            .orElse("未封禁");
-                }
-                rows.add("账号：" + binding.playerName() + "\nUUID：" + binding.uuid() + "\n状态：" + online
-                        + "\n封禁：" + banned + "\n冻结：" + frozen + "\n管理员锁定：" + account.map(a -> a.locked() ? "是" : "否").orElse("尚未注册"));
+                    ban.ifPresent(value -> statuses.add("⛔ 已封禁（原因：" + GroupReply.escape(Messages.plain(value.reason()))
+                            + "，剩余：" + (value.expiresAt() == null ? "永久"
+                            : GroupReply.duration(value.expiresAt() - System.currentTimeMillis())) + "）"));
+                } else statuses.add("⚠ 封禁状态暂不可用");
+                if (account.isEmpty()) statuses.add("📝 尚未注册");
+                else if (account.get().locked()) statuses.add("🔐 管理员锁定");
+                statuses.add(online);
+                rows.add("👤 **账号**：" + GroupReply.code(binding.playerName()) + "\n📋 **状态**：" + String.join(" · ", statuses));
             }
-            return GroupResult.reply(String.join("\n\n", rows));
+            return GroupResult.reply(GroupReply.heading(serverName, "账号状态") + String.join("\n\n", rows));
         }
         int changed = 0;
         for (Binding binding : owned) {

@@ -64,12 +64,13 @@ public final class ServerHealth {
     public String describe() {
         Sample value = sample;
         if (value == null || clock.millis() - value.at() > staleMillis)
-            return "服务器状态：暂不可用（主线程心跳未更新，旧指标不作为实时数据）。";
-        return "服务器状态：在线\n在线人数：" + value.online() + "/" + value.maximum()
-                + "\nTPS：" + number(value.tps()) + "\nMSPT：" + number(value.mspt())
-                + "\n运行时间：" + Math.max(0, clock.millis() - startedAt) / 1000 + " 秒"
-                + "\n世界：" + String.join("、", value.worlds().stream().map(w -> w.name() + "（已加载）").toList())
-                + "\n版本：" + value.version();
+            return "📋 **状态**：⚠ 暂不可用\n主线程心跳尚未更新，请稍后查询。";
+        return "📋 **状态**：🟢 在线\n👥 **玩家**：" + value.online() + " / " + value.maximum()
+                + "\n⚡ **TPS**：" + number(value.tps()) + "\n⏱ **MSPT**：" + number(value.mspt()) + (finite(value.mspt()) ? " ms" : "")
+                + "\n🕒 **运行时长**：" + GroupReply.duration(clock.millis() - startedAt)
+                + "\n🌐 **世界**：" + (value.worlds().isEmpty() ? "暂无已加载世界"
+                : String.join("、", value.worlds().stream().map(w -> GroupReply.code(w.name()) + "（已加载）").toList()))
+                + "\n⚙ **版本**：" + (value.version().isBlank() ? "暂不可用" : GroupReply.code(value.version()));
     }
     private static boolean finite(Double value) { return value != null && Double.isFinite(value); }
     private static String number(Double value) { return finite(value) ? String.format(Locale.ROOT, "%.2f", value) : "暂不可用"; }
