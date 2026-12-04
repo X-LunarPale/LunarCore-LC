@@ -1,10 +1,20 @@
-# v0.1.0 Pre-release (0.1.0-pre.3)
+# v0.2.0
 
 [简体中文](../zh-CN/RELEASE.md) | [Home](../../README.en.md)
 
-## Follow-up Changes
+These notes describe the 0.2.0 build and PR changes; they do not announce a published GitHub Release. Use the repository's [release list](https://github.com/X-LunarPale/LunarCore-LC/releases) for published downloads.
 
-This section records changes in the current development branch. They require building, deployment and configuration; it does not claim that production already runs them.
+## Changes
+
+- QQ group administration adds `cx <@mention or player>` lookup and mute, ban, kick, unmute and unban commands, including durations and reasons. The game server makes the final authorization decision for bot administrators, genuine group administrators and game-server administrators. Verification and account recovery remain in the original binding group.
+- Punishment, report submission and report closure events can notify the management group. Notifications remain queued until delivery is acknowledged and resume after bot outages; notification retries do not repeat game punishments. Only mute/unmute mirror QQ group restrictions; bans, kicks and warnings send notifications only.
+- The report panel adds open/closed status and a resolution. Authorized administrators can close a case with an operator and timestamp; repeated closure cannot overwrite the result. Offline reporters receive their pending result notice after joining.
+- The LC WebUI QQAuth account table shows freeze, pending recovery, administrator lock, login, ban and mute states together, with punishment reasons, operators, creation and expiry times. An account's latest 20 punishment records load on demand. Unavailable punishment state is marked unknown, and account UUIDs are hidden.
+- Player inventories use bundled Minecraft item textures across storage, hotbar, armor and offhand. Unknown materials show a question mark instead of a generic icon pretending to identify the item.
+- The existing AstrBot bridge updates to 2.3.0 with a configuration view and editable message templates for commands, player lookup, server status, punishments, reports, alarms and errors. Templates support safe previews, field validation and restoring defaults. An empty token replacement keeps the existing secret; management and verification groups remain separate settings.
+- All AstrBot replies and proactive notifications require Markdown; the legacy `reply_markdown` option cannot disable it. QQ Official sends native Markdown and requires an actual returned message ID before reporting success. Permission and API failures are recorded without silently falling back to plain text. OneBot rendering remains adapter-dependent.
+
+## Other 0.2.0 Updates
 
 - NPC RTP gains independent daily periods, time zones and overnight opening windows per world, with a WebUI editor and current entry state. Access is checked at entry and before the final teleport. Restart/reload reconciliation uses the current clock; existing NPC state commands can run through open/close hooks and are retried on failure. Ordinary `/rtp` keeps its existing behavior.
 - Player management gains a visual online inventory covering storage, hotbar, armor and offhand. Existing items support color-code or MiniMessage names, amounts, damage and enchantments up to level 255. Stack limits and enchantment applicability/conflicts are validated; custom data is read-only.
@@ -18,7 +28,7 @@ This section records changes in the current development branch. They require bui
 
 See [Usage](USAGE.md) for operation and deployment details. The target game server, existing AstrBot bridge and actual third-party portal/NPC integration still require environment verification.
 
-## Changes
+## Previous Version: 0.1.0-pre.3
 
 - The optional WebUI effects module adds separate **Liquid Glass** and **Full motion** switches under **Visual effects** in the panel header. Both are off by default, and each browser remembers its own settings.
 - Liquid Glass gives the sign-in form, floating header, and appearance menu clearer edges. Panel content passes under the header as you scroll, so you can see it bend at the edge.
@@ -32,7 +42,9 @@ See [Usage](USAGE.md) for operation and deployment details. The target game serv
 
 ## Upgrade
 
-Stop the server, replace the core and any modules being updated with matching versions, and keep existing settings, databases and worlds. Fully start the server and check Modules.
+A full server restart is required. Stop the server, replace the core and any modules being updated with matching versions, and keep existing settings, databases, account bindings and worlds. Do not apply this update through hot reload. Fully start the server and check Modules; deployments using AstrBot also need the existing bridge updated to 2.3.0. No new third-party plugin is required.
+
+QQ Official user and group identities are not shared between different appids. Openids received by another bot cannot be substituted into existing bindings. Group mute synchronization requires the original appid's platform route, a valid binding, actual member information and sufficient bot permissions. Proactive notifications also require the group to allow bot messages. Unmatched identities, unsupported APIs and missing permissions must be reported as unsynchronized or failed, never as success.
 
 Terrain still needs `-javaagent:LC-Terrain-Agent.jar` before `-jar` in the Java command. Fully restart after updating the agent.
 
@@ -40,12 +52,12 @@ Terrain still needs `-javaagent:LC-Terrain-Agent.jar` before `-jar` in the Java 
 
 | File | Purpose |
 |---|---|
-| `LunarCore-0.1.0-pre.3.jar` | Core for `plugins/` |
+| `LunarCore-0.2.0.jar` | Core for `plugins/` |
 | `lc-*.jar` | Optional modules for `plugins/LunarCore/modules/` |
 | `lc-webui-effects.jar` | Optional Liquid Glass and Full motion |
-| `LunarCore-modules-0.1.0-pre.3.zip` | Official optional modules and the structure management module |
-| `LunarCore-0.1.0-pre.3-source.zip` | Source and build files |
-| `LunarCore-0.1.0-pre.3.zip` | Core, modules, source and installation guide |
+| `LunarCore-modules-0.2.0.zip` | Official optional modules and the structure management module |
+| `LunarCore-0.2.0-source.zip` | Source and build files |
+| `LunarCore-0.2.0.zip` | Core, modules, source and installation guide |
 | `LC-Terrain-Agent.jar` | Terrain startup agent, placed in the server directory |
 | `lc-structures-web.jar` | Structure management; download the generation plugin separately |
 | `LcMultiverseWeb.jar`, `LcPlayerTitleWeb.jar` | Optional standalone plugins |

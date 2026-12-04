@@ -36,12 +36,35 @@
               <label>连接超时（秒）<input name="timeout_seconds" type="number" min="1" max="60" step="1" required></label>
               <label>可信证书文件<input name="tls_ca_file" type="text" maxlength="2048" autocomplete="off" placeholder="可选 PEM 文件绝对路径"></label>
               <label class="wide">连接失败回复<textarea name="error_reply" rows="2" maxlength="2048"></textarea></label>
-              <label class="check wide"><input name="reply_markdown" type="checkbox"><span>使用 Markdown 回复与告警</span></label>
             </div>
           </section>
           <section aria-labelledby="commands-title">
             <h2 id="commands-title">群命令</h2>
+            <label class="check"><input name="moderation_enabled" type="checkbox"><span>启用群管理命令</span></label>
             <div id="command-fields" class="form-grid commands"></div>
+          </section>
+          <section aria-labelledby="sync-title">
+            <h2 id="sync-title">群禁言同步</h2>
+            <div class="form-grid">
+              <label class="check wide"><input name="group_mute_sync_enabled" type="checkbox"><span>同步游戏禁言与解除禁言</span></label>
+              <label class="wide">原绑定机器人路由<textarea name="identity_routes" rows="2" maxlength="2048" spellcheck="false" placeholder="{}"></textarea></label>
+              <label class="wide">已知群会话<textarea name="known_group_sessions" rows="2" maxlength="2048" spellcheck="false" placeholder="[]"></textarea></label>
+            </div>
+          </section>
+          <section aria-labelledby="templates-title">
+            <h2 id="templates-title">消息模板</h2>
+            <div class="template-toolbar">
+              <label>消息类型<select id="template-type" aria-label="消息类型"></select></label>
+              <button type="button" id="template-reset" title="恢复当前模板默认内容" aria-label="恢复当前模板默认内容">↺</button>
+              <span class="state">Markdown</span>
+            </div>
+            <div id="template-storage" hidden></div>
+            <div class="template-grid">
+              <label>消息内容<textarea id="template-editor" rows="12" maxlength="8192" spellcheck="false"></textarea></label>
+              <div class="preview-panel"><span>实时预览</span><div id="template-preview" class="template-preview" aria-live="polite"></div></div>
+            </div>
+            <p id="template-error" class="template-error" role="status"></p>
+            <div id="template-fields" class="template-fields" aria-label="模板字段"></div>
           </section>
           <section aria-labelledby="monitor-title">
             <h2 id="monitor-title">管理组告警</h2>

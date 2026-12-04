@@ -83,4 +83,25 @@ class BridgeTest {
             assertEquals(20000, JsonParser.parseString(response.body()).getAsJsonObject().get("heartbeat_age_ms").getAsInt());
         }
     }
+
+    @Test void moderationAndEventAcknowledgmentsUseAuthenticatedBoundedJsonRequests() throws Exception {
+        AtomicReference<com.google.gson.JsonObject> supplied = new AtomicReference<>();
+        try (var bridge = new AstrBotHttpServer(LOG, new AstrBotSettings("127.0.0.1", 0, "admin-test", 512, 2, 2),
+                (g, s, m) -> GroupResult.ignored(),
+                body -> { supplied.set(body); return "{\"ok\":true,\"available\":false}"; },
+                body -> { supplied.set(body); return "{\"ok\":true,\"handled\":true,\"reply\":\"accepted\"}"; });
+             var client = HttpClient.newHttpClient()) {
+            bridge.start();
+            URI uri = URI.create("http://127.0.0.1:" + bridge.port() + "/qqauth/moderation");
+            assertEquals(401, post(client, uri, "wrong", "{}").statusCode());
+            assertNull(supplied.get());
+            assertEquals(400, post(client, uri, "admin-test", "[]").statusCode());
+            assertEquals(413, post(client, uri, "admin-test", "x".repeat(513)).statusCode());
+            assertEquals(200, post(client, uri, "admin-test", "{\"actor_admin\":true}").statusCode());
+            assertTrue(supplied.get().get("actor_admin").getAsBoolean());
+            URI monitor = URI.create("http://127.0.0.1:" + bridge.port() + "/qqauth/monitor");
+            assertEquals(200, post(client, monitor, "admin-test", "{\"ack_ids\":[\"event\"]}").statusCode());
+            assertEquals("event", supplied.get().getAsJsonArray("ack_ids").get(0).getAsString());
+        }
+    }
 }

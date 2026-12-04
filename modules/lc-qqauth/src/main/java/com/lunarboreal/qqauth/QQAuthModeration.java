@@ -1,0 +1,203 @@
+package com.lunarboreal.qqauth;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.lunarboreal.api.service.BanService;
+import com.lunarboreal.qqauth.binding.Binding;
+import com.lunarboreal.qqauth.bridge.GroupReply;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/** Privileged group commands use transport-attested roles, never roles from message text. */
+final class QQAuthModeration {
+    private static final Pattern DURATION = Pattern.compile("([1-9][0-9]*)(month|s|m|h|d|w|y)", Pattern.CASE_INSENSITIVE);
+    private final QQAuthModule module;
+    private final Map<String, JsonObject> completed = new LinkedHashMap<>();
+
+    QQAuthModeration(QQAuthModule module) { this.module = module; }
+
+    synchronized JsonObject handle(JsonObject request) throws Exception {
+        String group = string(request, "group_id", 255);
+        String sender = string(request, "sender_id", 255);
+        String platform = string(request, "platform_id", 255);
+        String action = string(request, "action", 20).toLowerCase(Locale.ROOT);
+        if (!Set.of("lookup", "mute", "ban", "kick", "unmute", "unban").contains(action))
+            throw new IllegalArgumentException("Unknown moderation action");
+        boolean transportAdmin = request.has("actor_admin") && request.get("actor_admin").isJsonPrimitive()
+                && request.getAsJsonPrimitive("actor_admin").isBoolean() && request.get("actor_admin").getAsBoolean();
+        boolean serverAdmin = module.bindings.repository().all().stream()
+                .anyMatch(binding -> binding.qq().equals(sender) && module.serverAdministrators().contains(binding.uuid()));
+        if (!transportAdmin && !serverAdmin) return reply("🔐 **无权操作**\n此命令仅限服务器、机器人或当前群管理员使用。");
+        String requestId = string(request, "request_id", 255);
+        String key = platform + "\n" + group + "\n" + sender + "\n" + requestId;
+        JsonObject previous = completed.get(key);
+        if (previous != null) return previous.deepCopy();
+        if (!module.admitModeration(group + ":" + sender)) return reply("⏳ **操作过于频繁**\n请稍后重试。");
+        String targetType = string(request, "target_type", 10);
+        String target = string(request, "target", 255);
+        List<Target> targets = resolve(targetType, target);
+        if (targets.isEmpty()) return reply("🔎 **未找到玩家**\n请检查玩家名称或被提及 QQ 的绑定关系。");
+        if (!action.equals("lookup") && targets.size() > 1)
+            return reply("🔎 **此 QQ 绑定了多个账号**\n请使用玩家名称指定目标："
+                    + String.join("、", targets.stream().map(value -> GroupReply.code(value.name)).toList()));
+        String reason = optional(request, "reason", 500);
+        if (reason.isBlank()) reason = "违反服务器规则";
+        Long duration = null;
+        if (action.equals("mute") || action.equals("ban")) {
+            String rawDuration = optional(request, "duration", 64);
+            if (rawDuration.isBlank()) return reply("📝 **缺少处罚时长**\n格式：`/禁言 @QQ或玩家名 10m [理由]`，封禁同理。");
+            try { duration = duration(rawDuration); }
+            catch (IllegalArgumentException invalid) {
+                return reply("📝 **时长无效**\n使用正整数及 `s/m/h/d/w/month/y`，例如 `30m`、`1month`；永久可用 `perm`。");
+            }
+        }
+        BanService bans = module.api().services().get(BanService.class).orElse(null);
+        if (bans == null) return reply("⚠ **处罚服务暂不可用**\n请检查 lc-ban 模块。");
+        if (action.equals("lookup")) {
+            List<String> rows = new ArrayList<>();
+            JsonArray players = new JsonArray();
+            for (Target value : targets) {
+                JsonObject data = describe(value, bans);
+                players.add(data);
+                rows.add(data.get("content").getAsString());
+            }
+            JsonObject result = reply(GroupReply.heading(module.msg("group.server-name"), "玩家信息") + String.join("\n\n", rows));
+            JsonObject data = new JsonObject();
+            data.addProperty("server_name", module.msg("group.server-name"));
+            data.addProperty("player", String.join("、", targets.stream().map(Target::name).toList()));
+            data.add("players", players);
+            data.addProperty("content", result.get("reply").getAsString());
+            result.add("data", data);
+            return result;
+        }
+
+        Target value = targets.getFirst();
+        String operator = "QQ:" + sender;
+        JsonObject data = new JsonObject();
+        data.addProperty("server_name", module.msg("group.server-name"));
+        data.addProperty("player", value.name);
+        data.addProperty("action", action.toUpperCase(Locale.ROOT));
+        data.addProperty("operator", operator);
+        data.addProperty("reason", reason);
+        data.addProperty("created_at", System.currentTimeMillis());
+        if (action.equals("unmute") || action.equals("unban")) {
+            var punishment = action.equals("unmute") ? bans.activeMute(value.uuid) : bans.activeBan(value.uuid);
+            if (punishment.isEmpty() || punishment.get().isExpired()) return reply("📋 **当前没有可解除的处罚**");
+            if (!bans.revoke(punishment.get().id(), operator)) return reply("⚠ **解除失败**\n处罚状态已发生变化，请重新查询。");
+            data.addProperty("expires_at", 0);
+        } else {
+            if (action.equals("kick") && !module.connections.containsKey(value.uuid))
+                return reply("⚪ **玩家当前离线**\n未执行踢出。");
+            var punishment = bans.punish(BanService.Type.valueOf(action.toUpperCase(Locale.ROOT)),
+                    value.uuid, value.name, null, reason, operator, duration);
+            data.addProperty("id", Long.toString(punishment.id()));
+            data.addProperty("expires_at", punishment.expiresAt() == null ? 0 : punishment.expiresAt());
+        }
+        module.audit(operator, "group-" + action, value.name);
+        String label = switch (action) {
+            case "mute" -> "已在服务器禁言";
+            case "ban" -> "已封禁";
+            case "kick" -> "已踢出服务器";
+            case "unmute" -> "已解除服务器禁言";
+            default -> "已解除封禁";
+        };
+        String content = GroupReply.heading(module.msg("group.server-name"), "处罚结果")
+                + "👤 **玩家**：" + GroupReply.code(value.name) + "\n📋 **结果**：" + label
+                + (duration == null ? "" : "\n⏱ **时长**：" + GroupReply.duration(duration))
+                + "\n📝 **理由**：" + GroupReply.escape(reason)
+                + (action.equals("mute") || action.equals("unmute") ? "\n🔗 **群聊同步**：由桥接处理，结果将通知管理组。" : "");
+        JsonObject result = reply(content);
+        data.addProperty("content", content);
+        result.add("data", data);
+        completed.put(key, result.deepCopy());
+        if (completed.size() > 2000) completed.remove(completed.keySet().iterator().next());
+        return result;
+    }
+
+    private record Target(UUID uuid, String name, Binding binding) {}
+
+    private List<Target> resolve(String type, String text) throws Exception {
+        if (type.equals("qq")) return module.bindings.repository().all().stream()
+                .filter(binding -> binding.qq().equals(text))
+                .map(binding -> new Target(binding.uuid(), binding.playerName(), binding)).toList();
+        if (!type.equals("name") || !text.matches("[A-Za-z0-9_]{1,16}")) return List.of();
+        Binding binding = module.bindings.findByName(text).orElse(null);
+        if (binding != null) return List.of(new Target(binding.uuid(), binding.playerName(), binding));
+        var account = module.auth.account(text);
+        if (account.isPresent()) return List.of(new Target(account.get().uuid(), account.get().name(), null));
+        return module.api().players().getByName(text)
+                .map(player -> List.of(new Target(player.uuid(), player.name(), null))).orElse(List.of());
+    }
+
+    private JsonObject describe(Target value, BanService bans) {
+        List<String> states = new ArrayList<>();
+        var player = module.connections.get(value.uuid);
+        states.add(player == null ? "⚪ 离线" : module.authenticated(player) ? "🟢 在线 · 已登录" : "🟡 在线 · 等待登录");
+        if (module.safety != null) module.safety.entry(value.uuid, value.name).ifPresent(safety ->
+                states.add(safety.state() == com.lunarboreal.qqauth.safety.AccountSafety.State.FROZEN ? "🔒 已冻结" : "🔑 恢复验证中"));
+        module.auth.account(value.name).filter(account -> account.locked()).ifPresent(account -> states.add("🔐 管理员锁定"));
+        for (var entry : List.of(Map.entry("⛔ 封禁", bans.activeBan(value.uuid)), Map.entry("🔇 禁言", bans.activeMute(value.uuid)))) {
+            entry.getValue().filter(punishment -> !punishment.isExpired()).ifPresent(punishment ->
+                    states.add(entry.getKey() + "（" + GroupReply.escape(Messages.plain(punishment.reason()))
+                            + "，剩余：" + (punishment.expiresAt() == null ? "永久"
+                            : GroupReply.duration(punishment.expiresAt() - System.currentTimeMillis())) + "）"));
+        }
+        JsonObject data = new JsonObject();
+        data.addProperty("player", value.name);
+        data.addProperty("status", String.join(" · ", states));
+        data.addProperty("qq", value.binding == null ? "未绑定" : value.binding.qq());
+        data.addProperty("content", "👤 **玩家**：" + GroupReply.code(value.name) + "\n📋 **状态**：" + data.get("status").getAsString()
+                + "\n🔗 **绑定 QQ**：" + (value.binding == null ? "未绑定" : GroupReply.code(value.binding.qq())));
+        return data;
+    }
+
+    static Long duration(String text) {
+        if (Set.of("perm", "permanent", "永久").contains(text.toLowerCase(Locale.ROOT))) return null;
+        var match = DURATION.matcher(text);
+        if (!match.matches()) throw new IllegalArgumentException("Invalid duration");
+        long unit = switch (match.group(2).toLowerCase(Locale.ROOT)) {
+            case "s" -> 1000L;
+            case "m" -> 60_000L;
+            case "h" -> 3_600_000L;
+            case "d" -> 86_400_000L;
+            case "w" -> 604_800_000L;
+            case "month" -> 2_592_000_000L;
+            default -> 31_536_000_000L;
+        };
+        try {
+            long duration = Math.multiplyExact(Long.parseLong(match.group(1)), unit);
+            Math.addExact(System.currentTimeMillis(), duration);
+            return duration;
+        } catch (ArithmeticException | NumberFormatException invalid) { throw new IllegalArgumentException("Duration overflow"); }
+    }
+
+    private static String string(JsonObject object, String key, int max) {
+        String value = optional(object, key, max);
+        if (value.isBlank()) throw new IllegalArgumentException("Missing " + key);
+        return value;
+    }
+
+    private static String optional(JsonObject object, String key, int max) {
+        if (!object.has(key)) return "";
+        var value = object.get(key);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("Invalid " + key);
+        String text = value.getAsString().strip();
+        if (text.length() > max || text.chars().anyMatch(character -> character < 32)) throw new IllegalArgumentException("Invalid " + key);
+        return text;
+    }
+
+    static JsonObject reply(String content) {
+        JsonObject result = new JsonObject();
+        result.addProperty("ok", true);
+        result.addProperty("handled", true);
+        result.addProperty("reply", content);
+        return result;
+    }
+}

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { itemIcon } from './inventory'
+import { CircleHelp } from 'lucide-vue-next'
 import materialIds from './material-ids.json'
 
 const props = defineProps({ type: String, size: { type: Number, default: 24 } })
@@ -19,7 +19,7 @@ const position = computed(() => {
 
 <template>
   <span v-if="position" class="material-icon" :style="position" aria-hidden="true" />
-  <Icon v-else :name="itemIcon(type)" :size="size" aria-hidden="true" />
+  <CircleHelp v-else class="material-unknown" :size="size" aria-hidden="true" />
 </template>
 
 <style scoped>
@@ -32,4 +32,5 @@ const position = computed(() => {
   background-size: 48em auto;
   image-rendering: pixelated;
 }
+.material-unknown { flex: none; color: var(--lc-text-soft); }
 </style>

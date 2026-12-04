@@ -19,19 +19,31 @@ def run(browser, width):
     settings.update({"group_id": "verification-fixture", "token_configured": True,
                      "monitor_session": "fixture:GroupMessage:management-fixture"})
     status = {
-        "version": "2.2.2", "settings": settings,
+        "version": "2.3.0", "settings": settings,
         "monitor": {"running": False, "fresh": False, "bridge_reachable": None,
                     "last_poll_at": None, "last_success_at": None, "last_error": None,
                     "sample": None, "pending_alerts": 0, "last_alert_at": None,
                     "last_alert_error": None},
     }
+    templates = {"types": [{"id": key.removeprefix("template_"), "label": spec["description"],
+                            "default": spec["default"]} for key, spec in
+                           json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8")).items()
+                           if key.startswith("template_")],
+                 "fields": ["content", "server_name", "player", "action", "reason", "operator",
+                            "created_at", "expires_at", "duration", "status", "sync_status",
+                            "report_id", "reporter", "target", "description", "resolution"],
+                 "sample": {"content": "**账号状态**", "server_name": "LunaAzure · 琉月·冰澜",
+                            "player": "Player_Name", "action": "禁言", "reason": "违规",
+                            "operator": "Staff", "created_at": "2026-12-04 12:00:00",
+                            "expires_at": "2026-12-04 13:00:00", "sync_status": "已同步"}}
     context = browser.new_context(viewport={"width": width, "height": 900})
     context.add_init_script("""
       window.__calls = [];
       window.__status = %s;
+      window.__templates = %s;
       window.AstrBotPluginView = {
         ready: async () => ({target: "plugin_page"}),
-        apiGet: async () => structuredClone(window.__status),
+        apiGet: async endpoint => structuredClone(endpoint === "templates" ? window.__templates : window.__status),
         apiPost: async (endpoint, body) => {
           window.__calls.push({endpoint, body});
           if (endpoint === "test-alert") {
@@ -45,7 +57,7 @@ def run(browser, width):
           return {saved: true, ...structuredClone(window.__status)};
         }
       };
-    """ % json.dumps(status, ensure_ascii=False))
+    """ % (json.dumps(status, ensure_ascii=False), json.dumps(templates, ensure_ascii=False)))
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -83,6 +95,25 @@ def run(browser, width):
     expect(page.get_by_text("配置已保存，监控设置已应用", exact=True)).to_be_visible()
     expect(page.locator('input[name="qqauth_token"]')).to_have_value("")
     assert page.evaluate("window.__calls.at(-1).body.qqauth_token") == "replacement-fixture"
+    page.locator("#template-type").select_option("punishment")
+    expect(page.locator("#template-preview")).to_contain_text("Player_Name")
+    page.locator("#template-editor").fill("<img src=x onerror=window.__xss=true>\n**{player}**")
+    expect(page.locator("#template-preview")).to_contain_text("<img")
+    assert page.locator("#template-preview img").count() == 0
+    assert page.evaluate("window.__xss") is None
+    expect(page.locator("#template-preview strong")).to_have_text("Player_Name")
+    page.get_by_role("button", name="保存配置", exact=True).click()
+    expect(page.get_by_text("配置已保存，监控设置已应用", exact=True)).to_be_visible()
+    assert "<img" in page.evaluate("window.__calls.at(-1).body.template_punishment")
+    page.locator("#template-type").select_option("error")
+    page.locator("#template-editor").fill("{unknown_field}")
+    expect(page.locator("#template-error")).to_contain_text("未知字段")
+    assert page.locator("#template-editor").evaluate("element => !element.checkValidity()")
+    page.locator("#template-reset").click()
+    expect(page.locator("#template-editor")).to_have_value("{content}")
+    page.locator("#template-type").select_option("punishment")
+    page.locator("#template-reset").click()
+    expect(page.locator("#template-preview")).to_contain_text("处罚通知")
     session.fill("unsaved:GroupMessage:fixture")
     page.get_by_role("button", name="刷新状态", exact=True).click()
     expect(page.get_by_text("运行状态已更新", exact=True)).to_be_visible()
@@ -91,7 +122,8 @@ def run(browser, width):
     assert not errors, errors
     page.screenshot(path=str(OUTPUT / f"settings-{width}.png"), full_page=True)
     print(json.dumps({"width": width, "save": True, "testAlert": True, "secretInputCleared": True,
-                      "unsavedChangesPreserved": True, "horizontalOverflow": False, "pageErrors": errors}))
+                      "unsavedChangesPreserved": True, "templatePreview": True, "htmlInjectionBlocked": True,
+                      "horizontalOverflow": False, "pageErrors": errors}))
     context.close()
 
 

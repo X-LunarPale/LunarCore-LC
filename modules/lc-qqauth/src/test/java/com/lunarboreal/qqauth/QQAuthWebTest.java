@@ -52,7 +52,7 @@ class QQAuthWebTest {
             if (method.equals("registerPanel")) panel = (WebPanel) args[1];
             return null;
         });
-        banService = proxy(BanService.class, (method, args) -> Optional.empty());
+        banService = proxy(BanService.class, (method, args) -> method.equals("history") ? List.of() : Optional.empty());
         ServiceRegistry services = proxy(ServiceRegistry.class, (method, args) -> Optional.ofNullable(banService));
         LC.setInstance(proxy(LunarBorealAPI.class, (method, args) -> switch (method) {
             case "web" -> web;
@@ -91,6 +91,8 @@ class QQAuthWebTest {
         assertEquals(0L, normal.get("frozenAt"));
         assertEquals(true, normal.get("banStatusKnown"));
         assertEquals(false, normal.get("banned"));
+        assertEquals(true, normal.get("muteStatusKnown"));
+        assertEquals(false, normal.get("muted"));
 
         var frozen = module.safety.freeze(binding, "QQ:qq");
         var blocked = account();
@@ -130,6 +132,8 @@ class QQAuthWebTest {
         assertEquals(true, banned.get("banned"));
         assertEquals("Rule violation", banned.get("banReason"));
         assertEquals(expiresAt, banned.get("banExpiresAt"));
+        assertEquals("admin", banned.get("banOperator"));
+        assertEquals(1L, banned.get("banCreatedAt"));
         assertEquals(false, banned.get("authenticated"));
 
         banService = proxy(BanService.class, (method, args) -> Optional.of(new BanService.Punishment(
@@ -146,6 +150,109 @@ class QQAuthWebTest {
         banService = null;
         assertEquals(false, account().get("banStatusKnown"));
         assertNull(account().get("banned"));
+    }
+
+    @Test void muteDetailsAndServiceFailuresRemainIndependentOfBanAndAuthentication() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        assertEquals(AuthService.Result.SUCCESS, module.auth.register(uuid, "Player", "127.0.0.1", "valid-password"));
+        long expires = System.currentTimeMillis() + 60_000;
+        var mute = new BanService.Punishment(3, BanService.Type.MUTE, uuid, "Player", "",
+                "<yellow>Repeated spam</yellow>", "<green>moderator</green>", 123, expires, true, null);
+        int[] historyReads = {0};
+        banService = proxy(BanService.class, (method, args) -> switch (method) {
+            case "activeMute" -> Optional.of(mute);
+            case "history" -> { historyReads[0]++; yield List.of(mute); }
+            default -> Optional.empty();
+        });
+        var muted = account();
+        assertEquals(true, muted.get("muteStatusKnown"));
+        assertEquals(true, muted.get("muted"));
+        assertEquals("Repeated spam", muted.get("muteReason"));
+        assertEquals("moderator", muted.get("muteOperator"));
+        assertEquals(123L, muted.get("muteCreatedAt"));
+        assertEquals(expires, muted.get("muteExpiresAt"));
+        assertEquals(true, muted.get("authenticated"), "A mute does not prevent signing in");
+        assertEquals(false, muted.get("banned"));
+        assertEquals(0, historyReads[0], "List refreshes must not query per-account history");
+
+        banService = proxy(BanService.class, (method, args) -> {
+            if (method.equals("activeBan")) throw new IllegalStateException("Ban cache unavailable");
+            return Optional.of(mute);
+        });
+        assertEquals(false, account().get("banStatusKnown"));
+        assertEquals(true, account().get("muted"));
+        banService = proxy(BanService.class, (method, args) -> {
+            if (method.equals("activeMute")) throw new IllegalStateException("Mute cache unavailable");
+            return Optional.empty();
+        });
+        var unavailable = account();
+        assertEquals(true, unavailable.get("banStatusKnown"));
+        assertEquals(false, unavailable.get("banned"));
+        assertEquals(false, unavailable.get("muteStatusKnown"));
+        assertNull(unavailable.get("muted"));
+        assertEquals("", unavailable.get("muteReason"));
+        assertEquals("", unavailable.get("muteOperator"));
+        assertEquals(0L, unavailable.get("muteCreatedAt"));
+        assertEquals(0L, unavailable.get("muteExpiresAt"));
+
+        banService = proxy(BanService.class, (method, args) -> Optional.of(new BanService.Punishment(
+                3, BanService.Type.MUTE, uuid, "Player", "", "Expired", "mod", 123, 1L, true, null)));
+        assertEquals(false, account().get("muted"));
+        banService = null;
+        assertEquals(false, account().get("muteStatusKnown"));
+        assertNull(account().get("muted"));
+    }
+
+    @Test @SuppressWarnings("unchecked") void punishmentHistoryIsBoundedOrderedAndContainsNoAccountIdentifiersOrIp() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        assertEquals(AuthService.Result.SUCCESS, module.auth.register(uuid, "Player", "127.0.0.1", "valid-password"));
+        List<BanService.Punishment> records = new ArrayList<>();
+        long future = System.currentTimeMillis() + 60_000;
+        for (int id = 1; id <= 25; id++) {
+            BanService.Type type = id == 25 ? BanService.Type.KICK : id == 24 ? BanService.Type.MUTE
+                    : id == 22 ? BanService.Type.WARN : BanService.Type.BAN;
+            Long expiresAt = id == 24 ? Long.valueOf(future) : id == 22 ? Long.valueOf(1) : null;
+            records.add(new BanService.Punishment(id, type, uuid, "Player", "192.0.2.5",
+                    id == 25 ? "<red>Executed kick</red>" : null, "<green>admin</green>", id * 100L,
+                    expiresAt, id != 23 && id != 21,
+                    id == 23 ? "<yellow>reviewer</yellow>" : null));
+        }
+        banService = proxy(BanService.class, (method, args) -> records);
+        var result = history("Player");
+        assertEquals(true, result.get("available"));
+        assertEquals(25, result.get("total"));
+        assertEquals(20, result.get("limit"));
+        var items = (List<Map<String, Object>>) result.get("items");
+        assertEquals(20, items.size());
+        assertEquals(25L, items.getFirst().get("id"));
+        assertEquals(6L, items.getLast().get("id"));
+        assertEquals("executed", items.getFirst().get("status"));
+        assertEquals(false, items.getFirst().get("active"));
+        assertEquals("Executed kick", items.getFirst().get("reason"));
+        assertEquals("admin", items.getFirst().get("operator"));
+        assertEquals("active", items.get(1).get("status"));
+        assertEquals(future, items.get(1).get("expiresAt"));
+        assertEquals("revoked", items.get(2).get("status"));
+        assertEquals("reviewer", items.get(2).get("revokedBy"));
+        assertEquals("expired", items.get(3).get("status"));
+        assertEquals(true, items.get(3).get("expired"));
+        assertEquals("inactive", items.get(4).get("status"));
+        assertEquals("", items.get(4).get("reason"));
+        assertTrue(items.stream().noneMatch(row -> row.containsKey("uuid") || row.containsKey("target") || row.containsKey("ip")));
+    }
+
+    @Test void punishmentHistoryDistinguishesUnavailableFromEmptyAndUnknownAccounts() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        assertEquals(AuthService.Result.SUCCESS, module.auth.register(uuid, "Player", "127.0.0.1", "valid-password"));
+        assertEquals(true, history("Player").get("available"));
+        assertEquals(List.of(), history("Player").get("items"));
+        banService = null;
+        assertEquals(false, history("Player").get("available"));
+        banService = proxy(BanService.class, (method, args) -> { throw new IllegalStateException("Database unavailable"); });
+        assertEquals(false, history("Player").get("available"));
+        assertEquals(0, history("Player").get("total"));
+        assertEquals(List.of(), history("Player").get("items"));
+        assertEquals("账号不存在。", history("Missing").get("error"));
     }
 
     @Test void panelDeclaresLocalizedSafetyColumnsWithoutAVisibleUuidOrNewActions() {
@@ -168,12 +275,30 @@ class QQAuthWebTest {
         assertEquals("封禁状态可用", labels.get("banStatusKnown"));
         assertEquals("封禁原因", labels.get("banReason"));
         assertEquals("封禁到期", labels.get("banExpiresAt"));
+        assertEquals("封禁操作者", labels.get("banOperator"));
+        assertEquals("封禁时间", labels.get("banCreatedAt"));
+        assertEquals("禁言状态可用", labels.get("muteStatusKnown"));
+        assertEquals("已禁言", labels.get("muted"));
+        assertEquals("禁言原因", labels.get("muteReason"));
+        assertEquals("禁言操作者", labels.get("muteOperator"));
+        assertEquals("禁言时间", labels.get("muteCreatedAt"));
+        assertEquals("禁言到期", labels.get("muteExpiresAt"));
         assertEquals("qqauth.view", panel.permission());
         assertEquals("qqauth.view", permissions.get("GET /accounts"));
+        assertEquals("qqauth.view", permissions.get("GET /accounts/{name}/punishments"));
         assertEquals("qqauth.manage", permissions.get("POST /accounts/{name}/{action}"));
         assertEquals(List.of("lock", "unlock", "delete", "forceunbind", "reset"),
                 table.getAsJsonArray("rowActions").asList().stream()
                         .map(value -> value.getAsJsonObject().get("id").getAsString()).toList());
+    }
+
+    @SuppressWarnings("unchecked") private Map<String, Object> history(String name) throws Exception {
+        routes.get("GET /accounts/{name}/punishments").handle(proxy(WebContext.class, (method, args) -> switch (method) {
+            case "pathParam" -> name;
+            case "json" -> { response = args[0]; yield null; }
+            default -> null;
+        }));
+        return (Map<String, Object>) response;
     }
 
     @SuppressWarnings("unchecked") private Map<String, Object> account() throws Exception {

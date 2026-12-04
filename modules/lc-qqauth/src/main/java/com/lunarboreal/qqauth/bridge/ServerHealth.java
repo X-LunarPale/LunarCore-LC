@@ -68,8 +68,6 @@ public final class ServerHealth {
         return "📋 **状态**：🟢 在线\n👥 **玩家**：" + value.online() + " / " + value.maximum()
                 + "\n⚡ **TPS**：" + number(value.tps()) + "\n⏱ **MSPT**：" + number(value.mspt()) + (finite(value.mspt()) ? " ms" : "")
                 + "\n🕒 **运行时长**：" + GroupReply.duration(clock.millis() - startedAt)
-                + "\n🌐 **世界**：" + (value.worlds().isEmpty() ? "暂无已加载世界"
-                : String.join("、", value.worlds().stream().map(w -> GroupReply.code(w.name()) + "（已加载）").toList()))
                 + "\n⚙ **版本**：" + (value.version().isBlank() ? "暂不可用" : GroupReply.code(value.version()));
     }
     private static boolean finite(Double value) { return value != null && Double.isFinite(value); }
