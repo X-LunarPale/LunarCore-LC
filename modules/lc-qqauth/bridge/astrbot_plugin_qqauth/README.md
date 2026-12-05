@@ -1,6 +1,6 @@
 # QQAuth for AstrBot
 
-Version 2.3.3 targets LunarCore LC 0.2.0 with the `resolve_mute` endpoint action. The bridge supports all-group administration,
+Version 2.3.4 targets LunarCore LC 0.2.0 with the `resolve_mute` endpoint action. The bridge supports all-group administration,
 punishment/report notifications, QQ mute synchronization and editable Markdown templates.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
@@ -78,8 +78,13 @@ configured management group.
 With `group_mute_sync_enabled` and a bridge token, game `/mute` and `/unmute`
 sync to a bound player's QQ identity even when management alerts are disabled.
 
+Set `player_mute_notice_session` to the player group's `platform_id:GroupMessage:group_id`
+to announce game-origin mutes and unmutes there. Edit `template_player_mute_notice` in
+the Markdown template editor. The public fields are the server, player, action, time,
+and mute status.
+
 Monitor polling consumes punishment/report events and sends `ack_ids` only after
-the management notification succeeds and required QQ synchronization finishes.
+the configured destinations receive their notifications and required QQ synchronization finishes.
 Explicit unsupported/permission failures are reported accurately; transient failures retry.
 Retries never call the game punishment endpoint. Delivered IDs and mute leases persist
 in `data/plugin_data/astrbot_plugin_qqauth/group-sync.json` without tokens.

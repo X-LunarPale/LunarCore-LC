@@ -70,9 +70,10 @@ function previewTemplate() {
   const source = templateEditor.value;
   const error = document.getElementById("template-error");
   const storage = form.elements.namedItem("template_" + templateType.value);
+  const allowedFields = templates.types.find(item => item.id === templateType.value).fields ?? templates.fields;
   storage.value = source;
   const unmatched = source.replace(/\{\{|\}\}/g, "").replace(/\{([a-z_]+)\}/g, (_, field) => {
-    return templates.fields.includes(field) ? "" : "{unknown}";
+    return allowedFields.includes(field) ? "" : "{unknown}";
   });
   error.textContent = /[{}]/.test(unmatched) ? "模板包含未知字段或未闭合的花括号" : "";
   templateEditor.setCustomValidity(error.textContent);
@@ -90,6 +91,13 @@ function previewTemplate() {
 
 function selectTemplate() {
   templateEditor.value = form.elements.namedItem("template_" + templateType.value).value;
+  const template = templates.types.find(item => item.id === templateType.value);
+  const labels = (template.fields ?? templates.fields).map(field => {
+    const label = document.createElement("span");
+    label.textContent = "{" + field + "}";
+    return label;
+  });
+  document.getElementById("template-fields").replaceChildren(...labels);
   previewTemplate();
 }
 
@@ -103,11 +111,6 @@ function setupTemplates(data) {
     const input = document.createElement("input");
     Object.assign(input, { type: "hidden", name: "template_" + item.id, value: item.default });
     document.getElementById("template-storage").append(input);
-  }
-  for (const field of templates.fields) {
-    const element = document.createElement("span");
-    element.textContent = "{" + field + "}";
-    document.getElementById("template-fields").append(element);
   }
 }
 templateType.addEventListener("change", selectTemplate);

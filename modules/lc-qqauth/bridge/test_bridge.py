@@ -784,7 +784,9 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         for item in data["types"]:
             self.assertEqual(item["default"], bridge.CONFIG_SCHEMA["template_" + item["id"]]["default"])
         for changes in ({"template_command": "{bad}"}, {"identity_routes": "[]"},
-                        {"known_group_sessions": '["bot:FriendMessage:x"]'}):
+                        {"known_group_sessions": '["bot:FriendMessage:x"]'},
+                        {"player_mute_notice_session": "bot:FriendMessage:players"},
+                        {"template_player_mute_notice": "{operator}"}):
             with self.assertRaises(ValueError):
                 bridge.validate_settings({}, changes)
         result = bridge.validate_settings({}, {"reply_markdown": False})
@@ -864,6 +866,57 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         await plugin._deliver_events([{"id": "e", "type": "report_closed", "data": {"conclusion": "已处理"}}])
         self.assertEqual([], plugin._pending_acks)
         self.assertEqual([], plugin._processed_events)
+
+    async def test_game_mute_sends_markdown_to_players_and_retries_only_failed_destination(self):
+        def official():
+            scenes = {}
+            return types.SimpleNamespace(meta=lambda: types.SimpleNamespace(name="qq_official"),
+                _session_scene=scenes, remember_session_scene=scenes.__setitem__, _allow_group_proactive_send=True)
+
+        admins, players = official(), official()
+        config = {"monitor_session": "staff:GroupMessage:admins", "monitor_qq_official_group": True,
+                  "player_mute_notice_session": "public:GroupMessage:players"}
+        destinations = {"staff": admins, "public": players}
+        requests = []
+        player_available = False
+
+        async def request(platform, method, path, payload=None):
+            group = "admins" if platform is admins else "players"
+            self.assertEqual("/v2/groups/" + group + "/messages", path)
+            self.assertEqual("POST", method)
+            self.assertEqual(2, payload["msg_type"])
+            self.assertNotIn("msg_id", payload)
+            requests.append((group, payload["markdown"]["content"]))
+            if group == "players" and not player_available:
+                raise bridge.SyncUnavailable("failed")
+            return {"id": "qq-accepted"}
+
+        plugin = self.plugin(config, destinations)
+        plugin._official_request = request
+        mute = {"id": "new-mute", "action": "MUTE", "player": "Player_Name", "reason": "内部处罚备注",
+                "operator": "GameAdmin", "created_at": time.time() * 1000, "expires_at": 0, "bindings": []}
+        event = {"id": "game-event", "type": "punishment", "data": mute}
+        await plugin._deliver_events([event], active_mutes=[])
+        self.assertEqual([], plugin._pending_acks)
+        self.assertIn("玩家交流群", plugin._last_alert_error)
+        self.assertIn("内部处罚备注", requests[0][1])
+        self.assertNotIn("内部处罚备注", requests[1][1])
+        self.assertNotIn("GameAdmin", requests[1][1])
+        self.assertIn(r"Player\_Name", requests[1][1])
+        self.assertIn("永久禁言", requests[1][1])
+
+        restarted = self.plugin(config, destinations)
+        restarted._load_state()
+        restarted._official_request = request
+        player_available = True
+        await restarted._deliver_events([event], active_mutes=[])
+        self.assertEqual(["game-event"], restarted._pending_acks)
+        self.assertEqual(["admins", "players", "players"], [group for group, _ in requests])
+
+        report = {"id": "report-event", "type": "report_closed", "data": {"conclusion": "内部举报细节"}}
+        qq_mute = {"id": "qq-event", "type": "punishment", "data": {**mute, "operator": "QQ:sender"}}
+        await restarted._deliver_events([report, qq_mute], active_mutes=[])
+        self.assertEqual(["admins", "admins"], [group for group, _ in requests[-2:]])
 
     def test_official_routes_known_groups_only_same_original_app(self):
         official = self.platform("qq_official")

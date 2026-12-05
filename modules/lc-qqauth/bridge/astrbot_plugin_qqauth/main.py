@@ -33,7 +33,7 @@ DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_ERROR_REPLY = "QQ 验证服务暂不可用，请稍后重试。"
 DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.3"
+VERSION = "2.3.4"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
@@ -49,6 +49,7 @@ ACTION_LABELS = {"MUTE": "禁言", "BAN": "封禁", "KICK": "踢出", "UNMUTE": 
 TEMPLATE_FIELDS = ("content", "server_name", "player", "action", "reason", "operator",
                    "created_at", "expires_at", "duration", "status", "sync_status",
                    "report_id", "reporter", "target", "description", "resolution")
+PLAYER_NOTICE_FIELDS = ("server_name", "player", "action", "created_at", "status")
 TEMPLATES = {
     "command": ("命令回复", "{content}"),
     "lookup": ("玩家查询", "{content}"),
@@ -56,6 +57,8 @@ TEMPLATES = {
     "punishment": ("处罚通知", "🌙 **{server_name}**\n\n**处罚通知 · {action}**\n"
                    "👤 **玩家**：{player}\n📋 **原因**：{reason}\n🛠 **操作者**：{operator}\n"
                    "🕒 **时间**：{created_at}\n⏳ **到期**：{expires_at}\n🔗 **群同步**：{sync_status}"),
+    "player_mute_notice": ("玩家交流群禁言公告", "🌙 **{server_name}**\n\n**游戏处罚 · {action}**\n"
+                           "👤 **玩家**：{player}\n🕒 **时间**：{created_at}\n📋 **状态**：{status}"),
     "report_created": ("举报提交", "🌙 **{server_name}**\n\n**新举报 #{report_id}**\n"
                        "👤 **举报人**：{reporter}\n🎯 **对象**：{target}\n"
                        "📋 **内容**：{description}\n🕒 **时间**：{created_at}"),
@@ -123,27 +126,29 @@ def validate_settings(current, changes):
             raise ValueError("管理命令须为不重复的完整名称")
         aliases.append(alias)
     for kind, (_, default) in TEMPLATES.items():
-        validate_template(candidate.get("template_" + kind, default))
+        validate_template(candidate.get("template_" + kind, default), template_fields(kind))
     identity_routes(candidate.get("identity_routes", "{}"))
     known_group_sessions(candidate.get("known_group_sessions", "[]"))
     candidate["reply_markdown"] = True
-    session = candidate["monitor_session"]
-    if session:
-        platform_id, separator, group_id = session.partition(":GroupMessage:")
-        if (not platform_id or ":" in platform_id or not separator or not group_id
-                or ":" in group_id or any(character.isspace() for character in session)):
-            raise ValueError("管理组会话格式须为 平台ID:GroupMessage:群ID")
-    if candidate["monitor_enabled"] and not session:
+    for key in ("monitor_session", "player_mute_notice_session"):
+        session = candidate[key]
+        if session and not re.fullmatch(r"[^:\s]+:GroupMessage:[^:\s]+", session):
+            raise ValueError(CONFIG_SCHEMA[key]["description"] + "须使用 平台ID:GroupMessage:群ID")
+    if candidate["monitor_enabled"] and not candidate["monitor_session"]:
         raise ValueError("启用监控前须填写管理组会话")
     if candidate["monitor_enabled"] and not candidate["qqauth_token"]:
         raise ValueError("启用监控前须设置桥接密钥")
     return candidate
 
 
-def validate_template(template):
+def template_fields(kind):
+    return PLAYER_NOTICE_FIELDS if kind == "player_mute_notice" else TEMPLATE_FIELDS
+
+
+def validate_template(template, fields=TEMPLATE_FIELDS):
     try:
         for _, field, spec, conversion in string.Formatter().parse(template):
-            if field is not None and (field not in TEMPLATE_FIELDS or spec or conversion):
+            if field is not None and (field not in fields or spec or conversion):
                 raise ValueError("消息模板只能使用已列出的字段，不支持表达式或格式指令")
     except ValueError as error:
         raise ValueError("消息模板格式无效：" + str(error)) from None
@@ -179,11 +184,13 @@ def known_group_sessions(value):
 
 def render_template(config, kind, data):
     template = str(config.get("template_" + kind, TEMPLATES[kind][1]))
-    validate_template(template)
-    values = {field: markdown_text(data.get(field, "")) for field in TEMPLATE_FIELDS}
-    values["server_name"] = markdown_text(data.get("server_name") or "LunaAzure · 琉月·冰澜")
+    fields = template_fields(kind)
+    validate_template(template, fields)
+    values = {field: markdown_text(data.get(field, "")) for field in fields}
+    values["server_name"] = markdown_text(data.get("server_name") or DEFAULT_SERVER_NAME)
     # content is the game's already formatted reply; other dynamic fields remain literal.
-    values["content"] = str(data.get("content", ""))
+    if "content" in values:
+        values["content"] = str(data.get("content", ""))
     return template.format_map(values)
 
 
@@ -317,7 +324,7 @@ def event_template_data(event):
 def delivery_failure(error):
     if isinstance(error, SyncUnavailable) and error.status == "permission_denied":
         return "QQ 官方接口权限不足，请检查 Markdown 与群发言权限；未降级为纯文本"
-    return "通知未送达，请检查机器人连接与管理群权限；QQ 官方消息未降级为纯文本"
+    return "通知未送达，请检查机器人连接与群发言权限；QQ 官方消息未降级为纯文本"
 
 
 def bridge_url(value):
@@ -470,6 +477,7 @@ class QQAuthBridge(Star):
         self._group_commands = {}
         self._mute_revision = 0
         self._processed_events = []
+        self._event_deliveries = {}
         self._pending_acks = []
         self._sync_retry_at = {}
         self._sync_lock = asyncio.Lock()
@@ -495,6 +503,8 @@ class QQAuthBridge(Star):
             self._group_commands = {str(k): v for k, v in state.get("group_commands", {}).items()
                                     if isinstance(v, dict)}
             self._processed_events = [str(value) for value in state.get("processed", [])][-500:]
+            self._event_deliveries = {str(k): v for k, v in state.get("deliveries", {}).items()
+                                      if isinstance(v, list)}
         except FileNotFoundError:
             pass
         except (OSError, ValueError, TypeError, AttributeError):
@@ -505,7 +515,8 @@ class QQAuthBridge(Star):
         temporary = self._state_path.with_suffix(".tmp")
         temporary.write_text(json.dumps({"groups": self._known_groups, "leases": self._mute_leases,
                                          "group_commands": self._group_commands,
-                                         "processed": self._processed_events[-500:]}, ensure_ascii=False),
+                                         "processed": self._processed_events[-500:],
+                                         "deliveries": self._event_deliveries}, ensure_ascii=False),
                              encoding="utf-8")
         os.replace(temporary, self._state_path)
 
@@ -520,9 +531,9 @@ class QQAuthBridge(Star):
     async def _start_monitor(self):
         monitor_session = str(self.config.get("monitor_session", "")).strip()
         alerts_enabled = bool(self.config.get("monitor_enabled", False) and monitor_session)
-        sync_enabled = (self.config.get("group_mute_sync_enabled", True)
-                        and bool(str(self.config.get("qqauth_token", "")).strip()))
-        if alerts_enabled or sync_enabled:
+        poll_enabled = (self.config.get("group_mute_sync_enabled", True)
+                        or str(self.config.get("player_mute_notice_session", "")).strip())
+        if alerts_enabled or (poll_enabled and str(self.config.get("qqauth_token", "")).strip()):
             if alerts_enabled and self.config.get("monitor_qq_official_group", False):
                 platform_id, separator, group_openid = monitor_session.partition(":GroupMessage:")
                 if not platform_id or not separator or not group_openid or ":" in group_openid:
@@ -585,7 +596,7 @@ class QQAuthBridge(Star):
         return json_response(self._public_status(), headers={"Cache-Control": "no-store"})
 
     async def web_templates(self):
-        return json_response({"types": [{"id": key, "label": label, "default": default}
+        return json_response({"types": [{"id": key, "label": label, "default": default, "fields": template_fields(key)}
                                         for key, (label, default) in TEMPLATES.items()],
                               "fields": list(TEMPLATE_FIELDS), "sample": TEMPLATE_SAMPLE},
                              headers={"Cache-Control": "no-store"})
@@ -1103,19 +1114,22 @@ class QQAuthBridge(Star):
         return result
 
     async def _send_alert(self, text):
-        session = str(self.config["monitor_session"]).strip()
+        return await self._send_group_markdown(str(self.config["monitor_session"]).strip(), text,
+                                               self.config.get("monitor_qq_official_group", False))
+
+    async def _send_group_markdown(self, session, text, restore_official_route=False):
         pid, separator, group_openid = session.partition(":GroupMessage:")
         platform = self._platform(pid)
-        if self.config.get("monitor_qq_official_group", False):
-            if platform is None:
-                return False
+        adapter = self._adapter_name(platform)
+        if platform is None and restore_official_route:
+            return False
+        if restore_official_route and adapter in ("qq_official", "qq_official_webhook"):
             remember_scene = getattr(platform, "remember_session_scene", None)
-            if (platform.meta().name not in ("qq_official", "qq_official_webhook")
-                    or not callable(remember_scene)):
+            if not separator or not callable(remember_scene):
                 raise ValueError("QQ Official group routing is unavailable on this adapter")
             # The configured group openid restores the route before any incoming event.
             remember_scene(group_openid, "group")
-        if self._adapter_name(platform) in ("qq_official", "qq_official_webhook"):
+        if adapter in ("qq_official", "qq_official_webhook"):
             if not separator or getattr(platform, "_session_scene", {}).get(group_openid) != "group":
                 raise SyncUnavailable("unmapped")
             proactive = getattr(platform, "_allow_group_proactive_send", False)
@@ -1358,10 +1372,14 @@ class QQAuthBridge(Star):
                     pass
             self._save_state()
 
-    async def _deliver_events(self, events, active_mutes=None, revision=None, *, mute_state_available=None):
+    async def _deliver_events(self, events, active_mutes=None, revision=None, *, mute_state_available=None,
+                              alerts_enabled=True):
         active_by_id = {str(item.get("id")): item for item in active_mutes if isinstance(item, dict)} if isinstance(
             active_mutes, list) else None
         active_targets = self._active_mute_targets(active_mutes) if isinstance(active_mutes, list) else {}
+        player_session = str(self.config.get("player_mute_notice_session", "")).strip()
+        if alerts_enabled and player_session == str(self.config.get("monitor_session", "")).strip():
+            player_session = ""
         for event in events if isinstance(events, list) else []:
             if self._closed or not isinstance(event, dict) or not event.get("id"):
                 continue
@@ -1372,9 +1390,13 @@ class QQAuthBridge(Star):
                 continue
             kind = str(event.get("type", ""))
             raw = event.get("data") if isinstance(event.get("data"), dict) else {}
+            action = str(raw.get("action", "")).upper()
+            notify_players = (player_session and kind == "punishment" and action in ("MUTE", "UNMUTE")
+                              and raw.get("player") and not str(raw.get("operator", "")).startswith("QQ:"))
+            if not alerts_enabled and not notify_players:
+                continue
             data = event_template_data(event)
             if kind == "punishment":
-                action = str(raw.get("action", "")).upper()
                 statuses, retry = [], False
                 if action in ("MUTE", "UNMUTE"):
                     async with self._sync_lock:
@@ -1405,20 +1427,45 @@ class QQAuthBridge(Star):
             elif kind not in ("report_created", "report_closed"):
                 kind = "alarm"
                 data["content"] = str(raw.get("content", "收到服务器事件：" + str(event.get("type", ""))))
-            try:
-                sent = await self._send_alert(render_template(self.config, kind, data))
-                if sent is False:
-                    self._last_alert_error = "未找到管理组会话对应的机器人"
-                    continue
-                self._processed_events.append(identity)
-                self._processed_events = self._processed_events[-500:]
-                self._save_state()
-                self._pending_acks.append(identity)
-                self._last_alert_at = time.time()
-                self._last_alert_error = None
-            except Exception as error:
-                self._last_alert_error = delivery_failure(error) + "；事件将在下次轮询重试"
-                logger.warning("QQAuth 事件通知未送达：" + type(error).__name__)
+            deliveries = self._event_deliveries.get(identity, [])
+            delivery_error = None
+            if alerts_enabled and "admin" not in deliveries:
+                try:
+                    if await self._send_alert(render_template(self.config, kind, data)) is False:
+                        raise SyncUnavailable("unmapped")
+                    deliveries.append("admin")
+                    if notify_players:
+                        self._event_deliveries[identity] = deliveries
+                        self._save_state()
+                    self._last_alert_at = time.time()
+                except Exception as error:
+                    delivery_error = "管理组：" + delivery_failure(error)
+                    logger.warning("QQAuth 管理组事件通知未送达：" + type(error).__name__)
+            if notify_players and "players" not in deliveries:
+                try:
+                    expires = data["expires_at"]
+                    status = "永久禁言" if expires == "永久" else "禁言至 " + expires
+                    if action == "UNMUTE":
+                        status = "游戏禁言已解除"
+                    text = render_template(self.config, "player_mute_notice", {**data, "status": status})
+                    if await self._send_group_markdown(player_session, text, True) is False:
+                        raise SyncUnavailable("unmapped")
+                    deliveries.append("players")
+                except Exception as error:
+                    delivery_error = "玩家交流群：" + delivery_failure(error)
+                    logger.warning("QQAuth 玩家交流群公告未送达：" + type(error).__name__)
+            if delivery_error:
+                if deliveries:
+                    self._event_deliveries[identity] = deliveries
+                    self._save_state()
+                self._last_alert_error = delivery_error + "；事件将在下次轮询重试"
+                continue
+            self._event_deliveries.pop(identity, None)
+            self._processed_events.append(identity)
+            self._processed_events = self._processed_events[-500:]
+            self._save_state()
+            self._pending_acks.append(identity)
+            self._last_alert_error = None
 
     async def _monitor_loop(self, alerts_enabled):
         alarm = HealthAlarm(self.config) if alerts_enabled else None
@@ -1432,11 +1479,11 @@ class QQAuthBridge(Star):
                     self._pending_acks = [value for value in self._pending_acks if value not in acks]
                     self._last_success_at = time.time()
                     self._bridge_error = None
-                    if alerts_enabled:
+                    if alerts_enabled or str(self.config.get("player_mute_notice_session", "")).strip():
                         mute_state_available = snapshot.get("mute_state_available")
                         await self._deliver_events(snapshot.get("events", []),
                             snapshot.get("active_mutes") if mute_state_available is True else None,
-                            revision, mute_state_available=mute_state_available)
+                            revision, mute_state_available=mute_state_available, alerts_enabled=alerts_enabled)
                     await self._reconcile_mutes(snapshot, revision)
                 except Exception as error:
                     snapshot = None

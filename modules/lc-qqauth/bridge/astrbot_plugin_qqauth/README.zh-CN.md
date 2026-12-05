@@ -1,6 +1,6 @@
 # QQAuth 的 AstrBot 插件
 
-2.3.3 对应支持 `resolve_mute` 的 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
+2.3.4 对应支持 `resolve_mute` 的 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
 
 ## 安装
 
@@ -59,7 +59,11 @@ AstrBot 使用 OneBot/NapCat 时，游戏服仍选择 `integration.mode: astrbot
 开启 `group_mute_sync_enabled` 并设置桥接密钥后，即使关闭管理组告警，游戏服执行
 `/mute` 或 `/unmute` 也会同步到玩家绑定的 QQ 群身份。
 
-监控启用后，`POST /qqauth/monitor` 同时读取处罚与举报事件；只有管理组成功收到通知，
+为 `player_mute_notice_session` 填写玩家交流群的 `平台ID:GroupMessage:群ID` 后，
+游戏服禁言和解除禁言会在该群发布 Markdown 公告。可在消息模板页编辑「玩家交流群禁言公告」，
+使用服务器、玩家、操作、时间和禁言状态字段。
+
+监控启用后，`POST /qqauth/monitor` 同时读取处罚与举报事件。通知送达已配置的群，
 且群同步已完成或准确记录为不支持/无权限后才发送 `ack_ids`。网络错误会重试，
 本地已送达记录防止确认丢失或重启后重复通知。重试不调用游戏处罚接口。
 
