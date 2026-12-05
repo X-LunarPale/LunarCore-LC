@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** 挂在 log4j root logger 上的 Appender，缓存最近日志并推送到 Web 控制台。 */
@@ -23,8 +24,10 @@ final class ConsoleCapture {
     private static final int MAX_LINES = 1000;
     private static final int MAX_MESSAGE_CHARS = 8192;
     private static final String TRUNCATED = "... [truncated]";
-    private static final Pattern ANSI = Pattern.compile("\u001B\\[[;\\d]*[ -/]*[@-~]");
-    private static final Pattern LEGACY = Pattern.compile("§[0-9a-fk-orx]", Pattern.CASE_INSENSITIVE);
+    private static final String ANSI_STYLE = "\u001b\\[[0-9;:]*m";
+    private static final Pattern OTHER_CSI = Pattern.compile("(?!" + ANSI_STYLE + ")\u001b\\[[0-?]*[ -/]*[@-~]");
+    private static final Pattern FORMATTING = Pattern.compile(ANSI_STYLE
+            + "|(?i:[\u00a7&](?:x(?:[\u00a7&][0-9a-f]){6}|#[0-9a-f]{6}|[0-9a-fk-orx]))");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private final ArrayDeque<Map<String, Object>> buffer = new ArrayDeque<>();
@@ -39,7 +42,7 @@ final class ConsoleCapture {
         synchronized (buffer) {
             for (Map<String, Object> line : buffer) {
                 Object m = line.get("message");
-                if (m instanceof String s && s.contains(secret)) line.put("message", s.replace(secret, "******"));
+                if (m instanceof String s) line.put("message", redact(s));
             }
         }
     }
@@ -93,12 +96,15 @@ final class ConsoleCapture {
             }
             msg = sb.toString();
         }
-        msg = LEGACY.matcher(ANSI.matcher(msg).replaceAll("")).replaceAll("");
-        for (String s : secrets) if (msg.contains(s)) msg = msg.replace(s, "******");
+        msg = redact(OTHER_CSI.matcher(msg).replaceAll(""));
         // Bound retained web history after redaction; the original server log is unaffected.
         if (msg.length() > MAX_MESSAGE_CHARS) {
             int end = MAX_MESSAGE_CHARS - TRUNCATED.length();
-            if (Character.isHighSurrogate(msg.charAt(end - 1))) end--;
+            Matcher formatting = FORMATTING.matcher(msg);
+            while (formatting.find() && formatting.start() < end) {
+                if (formatting.end() > end) end = formatting.start();
+            }
+            if (end > 0 && Character.isHighSurrogate(msg.charAt(end - 1))) end--;
             msg = msg.substring(0, end) + TRUNCATED;
         }
         long time = event.getTimeMillis();
@@ -114,6 +120,24 @@ final class ConsoleCapture {
             while (buffer.size() > MAX_LINES) buffer.removeFirst();
         }
         sink.accept(line);
+    }
+
+    private String redact(String message) {
+        if (secrets.isEmpty()) return message;
+        String redacted = redactSecrets(message);
+        // Formatting can split a secret while leaving it visible as contiguous text.
+        Matcher formatting = FORMATTING.matcher(redacted);
+        if (!formatting.find()) return redacted;
+        String plain = formatting.replaceAll("");
+        String redactedPlain = redactSecrets(plain);
+        return plain.equals(redactedPlain) ? redacted : redactedPlain;
+    }
+
+    private String redactSecrets(String message) {
+        for (String secret : secrets) {
+            message = message.replace(secret, "******");
+        }
+        return message;
     }
 
     private static String shortLogger(String name) {

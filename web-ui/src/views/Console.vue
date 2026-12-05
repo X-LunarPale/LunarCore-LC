@@ -1,12 +1,13 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, socket } from '../api'
 import { useAuth } from '../stores/auth'
 import { t } from '../i18n'
+import { formatConsoleMessage } from '../utils/console-message'
 
 const auth = useAuth()
-const lines = ref([])
+const lines = shallowRef([])
 const filter = ref('')
 const level = ref('ALL')
 const autoScroll = ref(true)
@@ -29,15 +30,19 @@ const MAX = 2000
 
 function add(items) {
   if (!Array.isArray(items)) return
-  const valid = items.filter(l => l && typeof l === 'object' && typeof l.message === 'string')
-    .map(line => ({ ...line, _id: ++idSeq }))
-  items = valid
-  if (!items.length) return
+  const received = items.filter(l => l && typeof l === 'object' && typeof l.message === 'string')
+    .slice(-MAX)
+    .map(({ message, ...line }) => ({ ...line, ...formatConsoleMessage(message), _id: ++idSeq }))
+  if (!received.length) return
   if (paused.value) {
-    pending.push(...items)
+    pending.push(...received)
     if (pending.length > MAX) pending = pending.slice(-MAX)
     return
   }
+  append(received)
+}
+
+function append(items) {
   const arr = lines.value.concat(items)
   lines.value = arr.length > MAX ? arr.slice(arr.length - MAX) : arr
   scroll()
@@ -55,7 +60,7 @@ function togglePause() {
   if (!paused.value && pending.length) {
     const p = pending
     pending = []
-    add(p)
+    append(p)
   }
 }
 
@@ -69,7 +74,7 @@ const shown = computed(() => {
   return lines.value.filter((l) => {
     if (level.value === 'WARN' && !['WARN', 'ERROR', 'FATAL'].includes(l.level)) return false
     if (level.value === 'ERROR' && !['ERROR', 'FATAL'].includes(l.level)) return false
-    if (f && !(l.message.toLowerCase().includes(f) || (l.logger || '').toLowerCase().includes(f))) return false
+    if (f && !(l.text.toLowerCase().includes(f) || (l.logger || '').toLowerCase().includes(f))) return false
     return true
   })
 })
@@ -154,7 +159,12 @@ onUnmounted(() => {
           <span class="t">[{{ l.timeText }}]</span>
           <span class="lv">[{{ l.level }}]</span>
           <span v-if="l.logger" class="lg">[{{ l.logger }}]</span>
-          <span class="msg">{{ l.message }}</span>
+          <span class="msg">
+            <template v-if="l.segments">
+              <span v-for="(segment, index) in l.segments" :key="index" :style="segment.style">{{ segment.text }}</span>
+            </template>
+            <template v-else>{{ l.text }}</template>
+          </span>
         </div>
         <div v-if="!shown.length" class="empty">{{ t('暂无日志') }}</div>
       </div>
@@ -203,8 +213,8 @@ onUnmounted(() => {
 .lv { color: #6fb6e8; margin-right: 6px; }
 .lg { color: #8b9bd9; margin-right: 6px; }
 .lv-WARN .msg, .lv-WARN .lv { color: #fbbf24; }
-.lv-ERROR .msg, .lv-ERROR .lv, .lv-FATAL .msg { color: #f87171; }
-.lv-DEBUG .msg, .lv-TRACE .msg { color: #93a0b0; }
+.lv-ERROR .msg, .lv-ERROR .lv, .lv-FATAL .msg, .lv-FATAL .lv { color: #f87171; }
+.lv-DEBUG .msg, .lv-DEBUG .lv, .lv-TRACE .msg, .lv-TRACE .lv { color: #93a0b0; }
 .empty { color: #93a0b0; }
 .cmd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--lc-line); }
 .cmd .el-input { min-width: 0; flex: 1; }
