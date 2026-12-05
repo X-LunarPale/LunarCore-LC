@@ -1,6 +1,6 @@
 # QQAuth 的 AstrBot 插件
 
-2.3.1 对应支持 `resolve_mute` 的 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
+2.3.2 对应支持 `resolve_mute` 的 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
 
 ## 安装
 
@@ -53,17 +53,16 @@ AstrBot 使用 OneBot/NapCat 时，游戏服仍选择 `integration.mode: astrbot
 
 `/禁言` 和 `/解除禁言` 由游戏服预检权限和目标，再执行当前 QQ 群操作。当前群操作成功后，
 桥接向唯一绑定的游戏账号同步。真实 `@` 未绑定成员仅操作当前群。玩家名需要能定位到
-当前机器人在群中的对应身份。群主、群管理员和机器人是受保护目标。发起群以 Markdown
-提示处罚失败，成功处罚由配置的管理组接收通知。
+当前机器人在群中的对应身份。目标能否禁言由平台决定。发起群会收到包含群操作和游戏服
+同步结果的 Markdown 回执，成功处罚由配置的管理组接收通知。
 
 监控启用后，`POST /qqauth/monitor` 同时读取处罚与举报事件；只有管理组成功收到通知，
 且群同步已完成或准确记录为不支持/无权限后才发送 `ack_ids`。网络错误会重试，
 本地已送达记录防止确认丢失或重启后重复通知。重试不调用游戏处罚接口。
 
 只有 `MUTE/UNMUTE` 尝试群禁言，`BAN/KICK/WARN/UNBAN/UNWARN` 只通知。
-OneBot 会检查机器人和目标的真实群角色；QQ 官方复用已认证客户端的
-`GET /v2/groups/{group}/members/{openid}` 与 `POST /v2/groups/{group}/restrict_chat_setting`，
-成员读取权限与禁言权限分别判断，当前群操作以官方禁言接口的响应为准。
+OneBot 核对机器人的群角色后调用 `set_group_ban`。QQ 官方复用已认证客户端调用
+`POST /v2/groups/{group}/restrict_chat_setting`，当前群操作以平台响应为准。
 
 QQ 官方 openid 只在原机器人应用内复用，不跨平台 ID 猜测身份。
 例如 `identity_routes` 可填 `{"原绑定群openid":"原绑定机器人平台ID"}`，

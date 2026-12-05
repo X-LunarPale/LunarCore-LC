@@ -1,6 +1,6 @@
 # QQAuth for AstrBot
 
-Version 2.3.1 targets LunarCore LC 0.2.0 with the `resolve_mute` endpoint action. The bridge supports all-group administration,
+Version 2.3.2 targets LunarCore LC 0.2.0 with the `resolve_mute` endpoint action. The bridge supports all-group administration,
 punishment/report notifications, QQ mute synchronization and editable Markdown templates.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
@@ -70,10 +70,10 @@ The endpoint is `POST /qqauth/moderation`, sharing the existing token and port.
 For `/mute` and `/unmute`, the game server authorizes and resolves the target first.
 The bridge then applies the restriction in the receiving QQ group before syncing a
 uniquely bound game account. A real `@` of an unbound member affects only that group.
-Player names require a known identity route to the current bot. Protected targets
-include the group owner, group administrators and bots. The issuing group receives
-Markdown feedback for failures. Successful punishments are reported to the configured
-management group.
+Player names require a known identity route to the current bot. The platform determines
+whether a target can be muted. The issuing group receives a Markdown receipt with the
+group action and game sync results. Successful punishments are reported to the
+configured management group.
 
 Monitor polling consumes punishment/report events and sends `ack_ids` only after
 the management notification succeeds and required QQ synchronization finishes.
@@ -82,9 +82,9 @@ Retries never call the game punishment endpoint. Delivered IDs and mute leases p
 in `data/plugin_data/astrbot_plugin_qqauth/group-sync.json` without tokens.
 
 Only MUTE/UNMUTE affect QQ restrictions; bans, kicks and warnings are notifications.
-OneBot checks genuine bot/target membership and roles. QQ Official reuses its authenticated
-client for member lookups and `/v2/groups/{group}/restrict_chat_setting`. The restriction
-response determines the result of a command in the receiving group even when the member lookup is unavailable.
+OneBot checks the bot's group role and calls `set_group_ban`. QQ Official reuses its authenticated
+client to call `/v2/groups/{group}/restrict_chat_setting`. The restriction response determines
+the result of the command.
 Openids only route within the original bot application/platform ID. Configure
 `identity_routes` and optionally `known_group_sessions`; received real group events
 also add known groups. No unsupported group enumeration or cross-app mapping is assumed.
