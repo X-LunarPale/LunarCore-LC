@@ -1,6 +1,6 @@
 # QQAuth for AstrBot
 
-Version 2.3.0 targets LunarCore LC 0.2.0. It adds all-group administration,
+Version 2.3.1 targets LunarCore LC 0.2.0 with the `resolve_mute` endpoint action. The bridge supports all-group administration,
 punishment/report notifications, QQ mute synchronization and editable Markdown templates.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
@@ -67,6 +67,14 @@ administrators may act; the game server makes the final authorization decision.
 Stable platform/group/message/action request IDs prevent duplicate game punishments.
 The endpoint is `POST /qqauth/moderation`, sharing the existing token and port.
 
+For `/mute` and `/unmute`, the game server authorizes and resolves the target first.
+The bridge then applies the restriction in the receiving QQ group before syncing a
+uniquely bound game account. A real `@` of an unbound member affects only that group.
+Player names require a known identity route to the current bot. Protected targets
+include the group owner, group administrators and bots. The issuing group receives
+Markdown feedback for failures. Successful punishments are reported to the configured
+management group.
+
 Monitor polling consumes punishment/report events and sends `ack_ids` only after
 the management notification succeeds and required QQ synchronization finishes.
 Explicit unsupported/permission failures are reported accurately; transient failures retry.
@@ -75,16 +83,16 @@ in `data/plugin_data/astrbot_plugin_qqauth/group-sync.json` without tokens.
 
 Only MUTE/UNMUTE affect QQ restrictions; bans, kicks and warnings are notifications.
 OneBot checks genuine bot/target membership and roles. QQ Official reuses its authenticated
-client for member lookups and `/v2/groups/{group}/restrict_chat_setting`, requiring
-actual API success. Missing permissions or unavailable member information are reported.
+client for member lookups and `/v2/groups/{group}/restrict_chat_setting`. The restriction
+response determines the result of a command in the receiving group even when the member lookup is unavailable.
 Openids only route within the original bot application/platform ID. Configure
 `identity_routes` and optionally `known_group_sessions`; received real group events
 also add known groups. No unsupported group enumeration or cross-app mapping is assumed.
 
 Native mute windows are limited to 30 days and renewed near expiry for longer/permanent
-game mutes. Unmute only removes a matching game punishment's plugin-owned lease whose
-current group expiry still matches; later manual group restrictions are preserved.
-Unavailable game mute state never means "unmute everyone".
+game or group-only mutes. Automatic unmute requires a matching game punishment and
+the same expiry as the plugin's saved restriction. A direct group unmute uses the
+current group administrator's command and retains penalties for other bound accounts.
 
 AstrBot's logs give short connection hints without printing tokens or verification codes: HTTP 401 means mismatched token; 404 usually means a wrong path or port; refused connections usually mean QQAuth is not running or the host/port is wrong; timeouts suggest port forwarding, firewall or network issues. The game server logs its actual listening address. On a request failure, players only receive the configured `error_reply`.
 

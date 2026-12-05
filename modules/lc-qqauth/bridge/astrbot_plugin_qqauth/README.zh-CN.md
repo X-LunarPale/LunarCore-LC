@@ -1,6 +1,6 @@
 # QQAuth 的 AstrBot 插件
 
-2.3.0 对应 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令；这些命令不会交给 AI 聊天处理。
+2.3.1 对应支持 `resolve_mute` 的 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
 
 ## 安装
 
@@ -51,6 +51,11 @@ AstrBot 使用 OneBot/NapCat 时，游戏服仍选择 `integration.mode: astrbot
 每次操作以原平台、群、消息 ID 和动作生成稳定请求 ID，重发事件不会再次处罚游戏玩家。
 管理接口为同 token、同端口的 `POST /qqauth/moderation`。
 
+`/禁言` 和 `/解除禁言` 由游戏服预检权限和目标，再执行当前 QQ 群操作。当前群操作成功后，
+桥接向唯一绑定的游戏账号同步。真实 `@` 未绑定成员仅操作当前群。玩家名需要能定位到
+当前机器人在群中的对应身份。群主、群管理员和机器人是受保护目标。发起群以 Markdown
+提示处罚失败，成功处罚由配置的管理组接收通知。
+
 监控启用后，`POST /qqauth/monitor` 同时读取处罚与举报事件；只有管理组成功收到通知，
 且群同步已完成或准确记录为不支持/无权限后才发送 `ack_ids`。网络错误会重试，
 本地已送达记录防止确认丢失或重启后重复通知。重试不调用游戏处罚接口。
@@ -58,19 +63,19 @@ AstrBot 使用 OneBot/NapCat 时，游戏服仍选择 `integration.mode: astrbot
 只有 `MUTE/UNMUTE` 尝试群禁言，`BAN/KICK/WARN/UNBAN/UNWARN` 只通知。
 OneBot 会检查机器人和目标的真实群角色；QQ 官方复用已认证客户端的
 `GET /v2/groups/{group}/members/{openid}` 与 `POST /v2/groups/{group}/restrict_chat_setting`，
-以官方成功响应为准。权限不足或成员接口不可用会明确报告，不声称已同步。
+成员读取权限与禁言权限分别判断，当前群操作以官方禁言接口的响应为准。
 
 QQ 官方 openid 只在原机器人应用内复用，不跨平台 ID 猜测身份。
 例如 `identity_routes` 可填 `{"原绑定群openid":"原绑定机器人平台ID"}`，
 `known_group_sessions` 可填 `["原绑定机器人平台ID:GroupMessage:其他群openid"]`。
 只尝试同平台内已经配置或收到真实消息的群；不会声称已枚举官方未提供的群列表。
-QQ 官方和 OneBot 单次禁言最多 30 天，长期或永久游戏禁言会在窗口接近到期时续期，
+QQ 官方和 OneBot 单次禁言最多 30 天，长期或永久的游戏或群聊禁言会在窗口接近到期时续期，
 游戏处罚的真实期限保持不变。原绑定应用或群成员权限不足时无法代替官方授权。
 
 同步状态保存在 AstrBot 工作目录下的
 `data/plugin_data/astrbot_plugin_qqauth/group-sync.json`，包含已知群、发送记录和本插件施加的禁言窗口，
-不含桥接 token。解除禁言只处理匹配原处罚 ID、且群中到期时间仍符合本插件记录的窗口，
-不会覆盖后来群管理员手动设置的禁言。游戏禁言状态不可用时保留群中现状。
+不含桥接 token。后台解除禁言仅处理匹配原处罚 ID、且群中到期时间仍符合本插件记录的窗口。
+直接群命令执行当前群操作，并保留同一 QQ 下其他游戏账号的有效禁言。
 
 连接失败时看 AstrBot 日志：`HTTP 401` 表示密钥不一致，`HTTP 404` 通常是路径或端口错误，“连接被拒绝”通常是 QQAuth 未启动或地址、端口不对，“请求超时”通常是端口映射、防火墙或网络不通。游戏服启动日志会显示实际监听地址。日志不会打印密钥和验证码。
 

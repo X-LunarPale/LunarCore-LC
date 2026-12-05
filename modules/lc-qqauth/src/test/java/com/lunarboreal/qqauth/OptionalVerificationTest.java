@@ -63,6 +63,7 @@ class OptionalVerificationTest {
     private Server previousServer;
     private LunarBorealAPI previousApi;
     private BanService banService;
+    private int auditCalls;
     private ThreadPoolExecutor immediateWorkers;
 
     @BeforeEach void setup() throws Exception {
@@ -709,6 +710,127 @@ class OptionalVerificationTest {
         assertTrue(moderation.handle(moderationRequest("kick", true, "offline")).get("reply").getAsString().contains("离线"));
     }
 
+    @Test void mutePreflightRequiresAdministratorBeforeReturningBindings() throws Exception {
+        enableImmediateTasks();
+        UUID administrator = registerBoundAccount();
+        setField(QQAuthModule.class, module, "serverAdministrators", Set.of(administrator));
+        banService = proxy(BanService.class, (method, args) -> fail("Preflight called BanService." + method));
+        var moderation = new QQAuthModeration(module);
+        var request = mutePreflightRequest("mute", false, "preflight");
+        request.addProperty("role", "owner");
+        var forbidden = moderation.handle(request);
+        assertEquals("forbidden", forbidden.get("status").getAsString());
+        assertTrue(forbidden.get("reply").getAsString().contains("**"));
+        assertFalse(forbidden.has("data"));
+
+        request.addProperty("actor_admin", "true");
+        assertEquals("forbidden", moderation.handle(request).get("status").getAsString());
+
+        request.addProperty("actor_admin", false);
+        request.addProperty("sender_id", "qq");
+        assertEquals("authorized", moderation.handle(request).get("status").getAsString());
+        assertEquals(0, auditCalls);
+    }
+
+    @Test void mutePreflightReturnsAllMatchingAccountsAndDistinguishesUnboundFromMissing() throws Exception {
+        enableImmediateTasks();
+        registerBoundAccount();
+        assertTrue(module.bindings.repository().bind(new Binding(UUID.randomUUID(), "Second", "qq", "group", 1), 2));
+        assertEquals(AuthService.Result.SUCCESS,
+                module.auth.register(UUID.randomUUID(), "Unbound", "127.0.0.2", "valid-password"));
+        banService = proxy(BanService.class, (method, args) -> fail("Preflight called BanService." + method));
+        var moderation = new QQAuthModeration(module);
+        var request = mutePreflightRequest("mute", true, "preflight");
+        request.addProperty("target_type", "qq");
+        request.addProperty("target", "qq");
+        var match = moderation.handle(request);
+        assertEquals("authorized", match.get("status").getAsString());
+        var data = match.getAsJsonObject("data");
+        assertEquals(module.msg("group.server-name"), data.get("server_name").getAsString());
+        assertEquals(2_592_000_000L, data.get("duration_ms").getAsLong());
+        var players = data.getAsJsonArray("players");
+        assertEquals(2, players.size());
+        Set<String> names = new HashSet<>();
+        for (var element : players) {
+            var row = element.getAsJsonObject();
+            names.add(row.get("player").getAsString());
+            assertEquals("qq", row.get("qq").getAsString());
+            assertEquals("group", row.get("group").getAsString());
+        }
+        assertEquals(Set.of("Player", "Second"), names);
+
+        request.addProperty("target", "no-binding");
+        var missing = moderation.handle(request);
+        assertEquals("authorized", missing.get("status").getAsString());
+        assertTrue(missing.getAsJsonObject("data").getAsJsonArray("players").isEmpty());
+
+        request.addProperty("target_type", "name");
+        request.addProperty("target", "Unbound");
+        var unbound = moderation.handle(request);
+        assertEquals("authorized", unbound.get("status").getAsString());
+        var unboundPlayers = unbound.getAsJsonObject("data").getAsJsonArray("players");
+        assertEquals(1, unboundPlayers.size());
+        var row = unboundPlayers.get(0).getAsJsonObject();
+        assertEquals("Unbound", row.get("player").getAsString());
+        assertEquals("", row.get("qq").getAsString());
+        assertEquals("", row.get("group").getAsString());
+    }
+
+    @Test void mutePreflightValidatesScopeAndDurationAndRequiresAvailablePunishmentService() throws Exception {
+        enableImmediateTasks();
+        registerBoundAccount();
+        var moderation = new QQAuthModeration(module);
+        var request = mutePreflightRequest("mute", true, "preflight");
+        assertEquals("service_unavailable", moderation.handle(request).get("status").getAsString());
+
+        banService = proxy(BanService.class, (method, args) -> fail("Preflight called BanService." + method));
+        request.addProperty("mute_action", "ban");
+        assertEquals("invalid_request", moderation.handle(request).get("status").getAsString());
+        request.addProperty("mute_action", "mute");
+        for (String duration : List.of("", "0s", "10", "99999999999999999999y")) {
+            request.addProperty("duration", duration);
+            assertEquals("invalid_duration", moderation.handle(request).get("status").getAsString(), duration);
+        }
+        request.addProperty("duration", "perm");
+        var permanent = moderation.handle(request);
+        assertEquals("authorized", permanent.get("status").getAsString());
+        assertEquals(0, permanent.getAsJsonObject("data").get("duration_ms").getAsLong());
+
+        request.addProperty("mute_action", "unmute");
+        request.remove("duration");
+        var unmute = moderation.handle(request);
+        assertEquals("authorized", unmute.get("status").getAsString());
+        assertEquals(0, unmute.getAsJsonObject("data").get("duration_ms").getAsLong());
+    }
+
+    @Test void mutePreflightHasSeparateRateLimitAndDoesNotConsumeMutationRequestId() throws Exception {
+        enableImmediateTasks();
+        UUID target = registerBoundAccount();
+        var punishments = new ArrayList<Object[]>();
+        banService = proxy(BanService.class, (method, args) -> {
+            assertEquals("punish", method);
+            punishments.add(args);
+            return new BanService.Punishment(42, BanService.Type.MUTE, target, "Player", null,
+                    (String) args[4], (String) args[5], 100, 100 + (Long) args[6], true, null);
+        });
+        var moderation = new QQAuthModeration(module);
+        var preflight = mutePreflightRequest("mute", true, "same-message");
+        for (int attempt = 0; attempt < 10; attempt++)
+            assertEquals("authorized", moderation.handle(preflight).get("status").getAsString());
+        assertEquals("rate_limited", moderation.handle(preflight).get("status").getAsString());
+        assertTrue(punishments.isEmpty());
+        assertEquals(0, auditCalls);
+
+        var mutation = moderationRequest("mute", true, "same-message");
+        var result = moderation.handle(mutation);
+        assertEquals("42", result.getAsJsonObject("data").get("id").getAsString());
+        assertEquals(result, moderation.handle(mutation));
+        assertEquals(1, punishments.size());
+        assertEquals(target, punishments.getFirst()[1]);
+        assertEquals(1, auditCalls);
+        assertEquals("rate_limited", moderation.handle(preflight).get("status").getAsString());
+    }
+
     @Test void durationSupportsRequestedUnitsAndRejectsOverflowOrPartialMatches() {
         assertEquals(1_000L, QQAuthModeration.duration("1s"));
         assertEquals(60_000L, QQAuthModeration.duration("1m"));
@@ -751,6 +873,12 @@ class OptionalVerificationTest {
         request.addProperty("target", "Player");
         request.addProperty("duration", "1month");
         request.addProperty("reason", "测试理由");
+        return request;
+    }
+
+    private static com.google.gson.JsonObject mutePreflightRequest(String action, boolean administrator, String id) {
+        var request = moderationRequest("resolve_mute", administrator, id);
+        request.addProperty("mute_action", action);
         return request;
     }
 
@@ -805,7 +933,10 @@ class OptionalVerificationTest {
             default -> null;
         }));
         var plugin = proxy(Plugin.class, (method, args) -> null);
-        var audit = proxy(AuditLog.class, (method, args) -> null);
+        var audit = proxy(AuditLog.class, (method, args) -> {
+            if (method.equals("log")) auditCalls++;
+            return null;
+        });
         var services = proxy(com.lunarboreal.api.service.ServiceRegistry.class, (method, args) ->
                 method.equals("get") ? Optional.ofNullable(args[0] == BanService.class ? banService : null) : null);
         LC.setInstance(proxy(LunarBorealAPI.class, (method, args) -> switch (method) {

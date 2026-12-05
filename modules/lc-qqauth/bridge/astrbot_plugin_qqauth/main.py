@@ -31,9 +31,11 @@ COMMANDS = (("bind_prefix", "验证"), ("unbind_prefix", "解绑"),
             ("recovery_prefix", "恢复"), ("server_status_prefix", "查询"))
 DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_ERROR_REPLY = "QQ 验证服务暂不可用，请稍后重试。"
+DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.0"
+VERSION = "2.3.1"
 MAX_RESPONSE_BYTES = 1048576
+MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
     ("lookup_prefix", "lookup", "cx", ("cx",)),
     ("mute_prefix", "mute", "/禁言", ("禁言", "mute")),
@@ -195,26 +197,24 @@ def moderation_command(event, config):
     """At identities come only from typed components, never display text."""
     getter = getattr(event, "get_messages", None)
     components = getter() if callable(getter) else None
-    mentions = {}
-    chunks = []
+    parts = []
     if components:
         self_getter = getattr(event, "get_self_id", None)
         self_id = str(self_getter() if callable(self_getter) else "")
+        text = ""
         for component in components:
             if isinstance(component, At):
                 user = str(component.qq)
-                if self_id and user == self_id and not "".join(chunks).strip():
-                    continue
-                token = "__qqauth_at_" + str(len(mentions)) + "__"
-                mentions[token] = user
-                chunks.append(" " + token + " ")
+                parts.extend(text.split())
+                if user not in ("qq_official", self_id) or len(parts) == 1:
+                    parts.append(component)
+                text = ""
             elif isinstance(component, Plain):
-                chunks.append(component.text)
-        text = "".join(chunks).strip()
+                text += component.text
+        parts.extend(text.split())
     else:
-        text = str(event.message_str or "").strip()
-    parts = text.split()
-    if not parts:
+        parts = str(event.message_str or "").split()
+    if not parts or not isinstance(parts[0], str):
         return None
     action = None
     label = parts[0].removeprefix("/")
@@ -226,11 +226,12 @@ def moderation_command(event, config):
         return None
     if len(parts) < 2:
         raise ValueError("格式：" + parts[0] + " <@QQ 或玩家名>" + (" <时长> [原因]" if action in ("ban", "mute") else " [原因]"))
-    target = mentions.get(parts[1], parts[1])
-    target_type = "qq" if parts[1] in mentions else "name"
+    target_type = "qq" if isinstance(parts[1], At) else "name"
+    target = str(parts[1].qq or "") if target_type == "qq" else parts[1]
     if target_type == "name" and not re.fullmatch(r"[A-Za-z0-9_]{3,16}", target):
         raise ValueError("请使用真实 @ 提及，或 3–16 位字母、数字、下划线组成的游戏名。")
-    if not target or len(target) > 128 or len(mentions) > 1:
+    if (not target or target in ("all", "qq_official") or len(target) > 128
+            or any(isinstance(part, At) for part in parts[2:])):
         raise ValueError("每条命令只能指定一位玩家。")
     duration = ""
     rest = parts[2:]
@@ -243,17 +244,20 @@ def moderation_command(event, config):
 
 
 class SyncUnavailable(Exception):
-    def __init__(self, status):
+    def __init__(self, status, official_code=None):
         self.status = status
+        self.official_code = official_code
         super().__init__(status)
 
 
 SYNC_LABELS = {"success": "已同步", "unsupported": "适配器或官方接口暂不支持",
                "permission_denied": "机器人无群管理权限", "unmapped": "未找到原绑定机器人的群身份路由",
+               "protected_target": "目标是群主、群管理员或机器人",
                "member_unavailable": "成员信息接口不可用，或该成员不在此群",
                "not_owned": "本插件无匹配的群禁言记录，保留当前状态",
                "expired": "处罚已结束，无需更改群禁言",
                "still_active": "群禁言由其他仍有效的游戏处罚维持",
+               "group_removed": "当前群已直接解除禁言",
                "disabled": "群禁言同步已关闭", "failed": "同步失败，等待重试",
                "external_change": "群禁言已由其他管理员更改，保留当前状态"}
 
@@ -264,6 +268,39 @@ def epoch_seconds(value):
         return number / 1000 if number > 100000000000 else number
     except (ValueError, TypeError):
         return 0
+
+
+def mute_window(expiry, now):
+    return min(expiry or now + MAX_MUTE_WINDOW, now + MAX_MUTE_WINDOW)
+
+
+def current_window(lease, expiry, now):
+    until = lease.get("until", 0)
+    if expiry and expiry <= now + MAX_MUTE_WINDOW:
+        return until > now and abs(until - expiry) <= 3
+    return until > now + 120
+
+
+def group_expiry(lease, now):
+    if "group_expires" in lease:
+        expiry = lease["group_expires"]
+        if not expiry or expiry > now:
+            return expiry
+    return None
+
+
+def longest_expiry(first, second):
+    return max(first, second) if first and second else 0
+
+
+def protected_member(member):
+    if not isinstance(member, dict):
+        return False
+    role = str(member.get("member_role") or member.get("role") or "").lower()
+    return (role in ("owner", "admin", "administrator", "bot", "robot")
+            or member.get("is_bot") is True or member.get("bot") is True
+            or member.get("is_robot") is True
+            or str(member.get("user_type", "")).lower() in ("bot", "robot"))
 
 
 def notification_data(data):
@@ -442,6 +479,8 @@ class QQAuthBridge(Star):
         self._state_path = Path("data/plugin_data") / PLUGIN_NAME / "group-sync.json"
         self._known_groups = {}
         self._mute_leases = {}
+        self._group_commands = {}
+        self._mute_revision = 0
         self._processed_events = []
         self._pending_acks = []
         self._sync_retry_at = {}
@@ -465,6 +504,8 @@ class QQAuthBridge(Star):
             state = json.loads(self._state_path.read_text(encoding="utf-8"))
             self._known_groups = {str(k): str(v) for k, v in state.get("groups", {}).items()}
             self._mute_leases = {str(k): v for k, v in state.get("leases", {}).items() if isinstance(v, dict)}
+            self._group_commands = {str(k): v for k, v in state.get("group_commands", {}).items()
+                                    if isinstance(v, dict)}
             self._processed_events = [str(value) for value in state.get("processed", [])][-500:]
         except FileNotFoundError:
             pass
@@ -475,6 +516,7 @@ class QQAuthBridge(Star):
         self._state_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self._state_path.with_suffix(".tmp")
         temporary.write_text(json.dumps({"groups": self._known_groups, "leases": self._mute_leases,
+                                         "group_commands": self._group_commands,
                                          "processed": self._processed_events[-500:]}, ensure_ascii=False),
                              encoding="utf-8")
         os.replace(temporary, self._state_path)
@@ -710,6 +752,11 @@ class QQAuthBridge(Star):
                 if response.status not in (204, 401, 403, 404, 405, 501):
                     raise SyncUnavailable("failed") from None
                 data = {}
+            code = str(data.get("code")) if isinstance(data, dict) else ""
+            if code == "40103004":
+                raise SyncUnavailable("protected_target", code)
+            if code in ("11703", "11253", "304023"):
+                raise SyncUnavailable("permission_denied", code)
             if response.status in (401, 403):
                 raise SyncUnavailable("permission_denied")
             if response.status in (404, 405, 501):
@@ -718,9 +765,9 @@ class QQAuthBridge(Star):
                 raise SyncUnavailable("failed")
             if not isinstance(data, dict):
                 raise SyncUnavailable("failed")
-            if isinstance(data, dict) and data.get("code") not in (None, 0):
-                raise SyncUnavailable("permission_denied" if data.get("code") in (11253, 304023) else "failed")
-            return data if isinstance(data, dict) else {}
+            if data.get("code") not in (None, 0, "0"):
+                raise SyncUnavailable("failed")
+            return data
 
     async def _onebot(self, platform, action, **params):
         client = self._client(platform)
@@ -756,7 +803,12 @@ class QQAuthBridge(Star):
             if command is not None:
                 event.stop_event()
                 sender = str(event.get_sender_id() or "").strip()
-                if not sender or self._slots.locked():
+                if not sender:
+                    return
+                if self._slots.locked():
+                    async for result in self._respond(event, render_template(self.config, "error",
+                            {"content": "⏳ **管理操作繁忙**\n请稍后重试。"})):
+                        yield result
                     return
                 message_getter = getattr(event, "get_message_id", None)
                 message_value = message_getter() if callable(message_getter) else getattr(
@@ -774,9 +826,15 @@ class QQAuthBridge(Star):
                            "request_id": request_id, "actor_admin": await self._actor_admin(event)}
                 try:
                     async with self._slots:
-                        response = await asyncio.to_thread(self._post_moderation, payload)
-                    if response.get("handled") is True and response.get("reply") and not self._closed:
-                        data = response.get("data") if isinstance(response.get("data"), dict) else {}
+                        if command["action"] in ("mute", "unmute"):
+                            getter = getattr(event, "get_self_id", None)
+                            response = await self._group_mute_command(payload, str(getter() if callable(getter) else ""))
+                        else:
+                            response = await asyncio.to_thread(self._post_moderation, payload)
+                    data = response.get("data") if isinstance(response.get("data"), dict) else {}
+                    succeeded = response.get("performed") is True or (
+                        command["action"] in ("ban", "kick", "unban") and bool(data.get("id")))
+                    if response.get("handled") is True and response.get("reply") and not succeeded and not self._closed:
                         kind = "lookup" if command["action"] == "lookup" else "command"
                         async for result in self._respond(event, render_template(self.config, kind,
                                 {**notification_data(data), "content": response["reply"]})):
@@ -858,6 +916,163 @@ class QQAuthBridge(Star):
 
     def _post_moderation(self, payload):
         return self._request_json(payload, endpoint="moderation")
+
+    def _group_mute_reply(self, payload, data, group_status, game_status, other_status="", performed=False):
+        action = payload["action"].upper()
+        target = data.get("player") or ("@群成员" if payload["target_type"] == "qq" else payload["target"])
+        title = markdown_text(data.get("server_name") or DEFAULT_SERVER_NAME)
+        reply = (f"🌙 **{title}**\n\n**群{ACTION_LABELS[action]}结果**\n"
+                 f"👤 **目标**：{markdown_text(target)}\n"
+                 f"💬 **当前群**：{group_status}\n🎮 **游戏服**：{game_status}")
+        if other_status:
+            reply += "\n🔗 **其他群**：" + other_status
+        reason = payload.get("reason")
+        if reason:
+            reply += "\n📝 **原因**：" + markdown_text(reason)
+        return {"ok": True, "handled": True, "performed": performed, "reply": reply,
+                "data": {**data, "player": target, "action": action, "reason": reason or "",
+                         "status": group_status, "sync_status": game_status}}
+
+    def _remember_group_command(self, request_id, response):
+        self._group_commands[request_id] = response
+        if len(self._group_commands) > 500:
+            del self._group_commands[next(iter(self._group_commands))]
+        self._save_state()
+        return response
+
+    async def _group_mute_command(self, payload, self_id=""):
+        async with self._sync_lock:
+            request_id = payload["request_id"]
+            if request_id in self._group_commands:
+                return self._group_commands[request_id]
+            action = payload["action"]
+            remove = action == "unmute"
+            preflight = await asyncio.to_thread(self._post_moderation,
+                {**payload, "action": "resolve_mute", "mute_action": action})
+            if preflight.get("status") != "authorized":
+                return preflight
+            data = preflight.get("data")
+            if not isinstance(data, dict):
+                raise ValueError("Invalid moderation resolution")
+            players, duration = data.get("players"), data.get("duration_ms")
+            if (not isinstance(players, list) or type(duration) is not int or duration < 0
+                    or any(not isinstance(player, dict) or not isinstance(player.get("player"), str)
+                           or not isinstance(player.get("qq"), str) or not isinstance(player.get("group"), str)
+                           for player in players)):
+                raise ValueError("Invalid moderation resolution")
+            pid, group = payload["platform_id"], payload["group_id"]
+            mentioned = payload["target_type"] == "qq"
+            user = payload["target"] if mentioned else (players[0]["qq"] if len(players) == 1 else "")
+            key = f"{pid}:{group}:{user}"
+            matches = [player for player in players if key in self._binding_targets([player])]
+            summary = {"server_name": data.get("server_name"),
+                       "player": "、".join(player["player"] for player in matches)}
+            def reply(group_status, game_status, other_status="", performed=False):
+                return self._group_mute_reply(payload, summary, group_status, game_status, other_status, performed)
+            if not mentioned and len(matches) != 1:
+                return reply("未执行，请在当前群真实 @ 该成员", "未执行")
+            if user == self_id:
+                return reply("失败，" + SYNC_LABELS["protected_target"], "未执行")
+
+            player = matches[0] if len(matches) == 1 else None
+            active = []
+            if matches:
+                try:
+                    snapshot = await asyncio.to_thread(self._request_json, {}, True)
+                    if snapshot.get("mute_state_available") is True:
+                        active = snapshot.get("active_mutes") or []
+                except Exception as error:
+                    logger.warning("QQAuth 禁言状态查询：" + failure_reason(error))
+                    if isinstance(error, urllib.error.HTTPError):
+                        error.close()
+            previous = self._mute_leases.get(key, {})
+            player_name = player["player"].lower() if player else ""
+            others = [item for item in active if isinstance(item, dict)
+                      and str(item.get("player", "")).lower() != player_name]
+            other_targets = self._active_mute_targets(others)
+            other_mute = other_targets.get(key)
+            if remove and not player:
+                # Without a unique account, only a group-only mute is affected.
+                other_mute = self._active_mute_targets(active).get(key)
+            now = time.time()
+            expiry = now + duration / 1000 if duration else 0
+            keep = remove and other_mute is not None
+            desired = epoch_seconds(other_mute["expires_at"]) if keep else expiry
+            if not remove and other_mute is not None:
+                desired = longest_expiry(desired, epoch_seconds(other_mute.get("expires_at")))
+            until = mute_window(desired, now) if not remove or keep else 0
+
+            self._mute_revision += 1
+            self._remember_group_command(request_id, reply("操作结果暂未确认", "操作结果暂未确认"))
+            try:
+                await self._apply_group_mute(pid, group, user, until, remove and not keep, direct=True)
+            except Exception as error:
+                status = error.status if isinstance(error, SyncUnavailable) else "failed"
+                return self._remember_group_command(request_id, reply(
+                    "失败，" + SYNC_LABELS.get(status, "群操作失败").replace("，等待重试", ""), "未执行"))
+            current_status = "其他有效处罚仍维持禁言" if keep else ("已解除禁言" if remove else "已禁言")
+            lease = {"platform": pid, "group": group, "qq": user, "until": until}
+            if remove and not keep:
+                prior = self._active_mute_targets(active).get(key) or {}
+                game_id = str(prior.get("id") or previous.get("game_id") or "")
+                self._mute_leases.pop(key, None)
+                if game_id:
+                    self._mute_leases[key] = {**lease, "game_id": game_id, "removed": True}
+            elif keep:
+                self._mute_leases[key] = {**lease, "game_id": str(other_mute.get("id", "")),
+                    "game_expires": desired, "player": str(other_mute.get("player", ""))}
+            else:
+                self._mute_leases[key] = {**lease, "group_expires": expiry}
+            self._remember_group_command(request_id, reply(current_status, "同步结果暂未确认"))
+
+            if not player:
+                game_status = ("此 QQ 对应多个游戏账号，请用玩家名指定账号" if len(matches) > 1
+                               else "当前群成员未关联可确认的游戏账号，仅处理当前群")
+                response = self._remember_group_command(request_id, reply(
+                    current_status, game_status, performed=len(matches) <= 1))
+                if str(self.config.get("monitor_session", "")).strip():
+                    try:
+                        await self._send_alert(render_template(self.config, "punishment", notification_data({
+                            **response["data"], "created_at": now, "expires_at": desired,
+                            "operator": "QQ:" + payload["sender_id"],
+                            "sync_status": current_status + "；" + game_status})))
+                    except Exception as error:
+                        logger.warning("QQAuth 群处罚通知未送达：" + failure_reason(error))
+                return response
+            try:
+                result = await asyncio.to_thread(self._post_moderation,
+                    {**payload, "target_type": "name", "target": player["player"]})
+            except Exception as error:
+                logger.warning("QQAuth 游戏禁言同步：" + failure_reason(error))
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()
+                return self._remember_group_command(request_id, reply(
+                    current_status, "同步请求未确认，请查询游戏服状态"))
+            game = result.get("data")
+            if not isinstance(game, dict) or not game.get("id"):
+                return self._remember_group_command(request_id, reply(
+                    current_status, "未同步\n" + (result.get("reply") or "游戏服未返回成功结果")))
+            game_id = str(game["id"])
+            if not remove:
+                game_expiry = epoch_seconds(game.get("expires_at"))
+                selected = other_mute if other_mute and longest_expiry(desired, game_expiry) != game_expiry else game
+                self._mute_leases[key] = {**lease, "game_id": str(selected.get("id", "")),
+                    "game_expires": epoch_seconds(selected.get("expires_at")), "player": selected.get("player", "")}
+            elif not keep:
+                self._mute_leases[key] = {**lease, "game_id": game_id, "removed": True}
+            game_status = "已解除禁言" if remove else "已禁言"
+            self._remember_group_command(request_id, reply(current_status, game_status, performed=True))
+            punishment = {**game, "bindings": [player]}
+            other_keys = set(self._binding_targets([player])) - {key}
+            if not remove:
+                other_keys -= {entry for entry, other in other_targets.items()
+                               if longest_expiry(epoch_seconds(other.get("expires_at")), game_expiry) != game_expiry}
+            if other_keys:
+                statuses, _ = await self._sync_mute(punishment, remove=remove,
+                    only_keys=other_keys, protected_keys=set(other_targets) if remove else None)
+                return self._remember_group_command(request_id, reply(
+                    current_status, game_status, "；".join(SYNC_LABELS[status] for status in statuses), performed=True))
+            return self._group_commands[request_id]
 
     def _request_json(self, payload, monitor=False, endpoint=None):
         url = bridge_url(self.config.get("qqauth_url", DEFAULT_URL))
@@ -964,29 +1179,54 @@ class QQAuthBridge(Star):
                             targets[pid + ":" + known_group + ":" + user] = (pid, known_group, user)
         return targets
 
-    async def _apply_group_mute(self, pid, group, user, until, remove=False):
+    async def _official_mute_expiry(self, platform, path, user):
+        status = await self._official_request(platform, "GET", path)
+        members = status.get("members", [])
+        member = next((entry for entry in members if isinstance(entry, dict)
+            and str(entry.get("member_openid", "")) == user), {})
+        expiry = member.get("mute_expire_at")
+        if isinstance(expiry, str) and expiry:
+            return datetime.fromisoformat(expiry.replace("Z", "+00:00")).timestamp()
+        return epoch_seconds(expiry)
+
+    async def _apply_group_mute(self, pid, group, user, until, remove=False, direct=False):
         platform = self._platform(pid)
         adapter = self._adapter_name(platform)
         if adapter in ("qq_official", "qq_official_webhook"):
+            group_path = "/v2/groups/" + quote(group, safe="")
             try:
-                member = await self._official_request(platform, "GET", "/v2/groups/" + quote(group, safe="")
-                                                      + "/members/" + quote(user, safe=""))
-            except SyncUnavailable as error:
-                if error.status == "unsupported":
-                    raise SyncUnavailable("member_unavailable") from None
-                raise
-            if not member:
-                raise SyncUnavailable("member_unavailable")
+                member = await self._official_request(platform, "GET", group_path + "/members/"
+                                                      + quote(user, safe=""))
+            except Exception as error:
+                member_api_denied = isinstance(error, SyncUnavailable) and error.official_code == "11253"
+                if (not direct and not member_api_denied) or getattr(error, "status", "") == "protected_target":
+                    if getattr(error, "status", "") == "unsupported":
+                        raise SyncUnavailable("member_unavailable") from None
+                    raise
+                # This read can require different access from native group moderation.
+                member = {}
+            else:
+                if not member and not direct:
+                    raise SyncUnavailable("member_unavailable")
+            if protected_member(member.get("member", member.get("data", member))):
+                raise SyncUnavailable("protected_target")
+            path = group_path + "/restrict_chat_setting"
             member = {"op": "del" if remove else "add", "member_openid": user}
             if not remove:
+                try:
+                    if await self._official_mute_expiry(platform, path, user) > time.time():
+                        member["op"] = "update"
+                except Exception:
+                    pass  # Only the write response determines success.
                 member["mute_expire_at"] = datetime.fromtimestamp(until, timezone.utc).isoformat(
                     timespec="seconds").replace("+00:00", "Z")
-            await self._official_request(platform, "POST", "/v2/groups/" + quote(group, safe="")
-                                         + "/restrict_chat_setting", {"members": [member]})
+            await self._official_request(platform, "POST", path, {"members": [member]})
         elif adapter == "aiocqhttp" and group.isdecimal() and user.isdecimal():
             own = await self._onebot(platform, "get_login_info")
             if not isinstance(own, dict) or not str(own.get("user_id", "")).isdecimal():
                 raise SyncUnavailable("permission_denied")
+            if int(own["user_id"]) == int(user):
+                raise SyncUnavailable("protected_target")
             own_member = await self._onebot(platform, "get_group_member_info",
                 group_id=int(group), user_id=int(own["user_id"]), no_cache=True)
             if not isinstance(own_member, dict) or own_member.get("role") not in ("owner", "admin"):
@@ -995,10 +1235,10 @@ class QQAuthBridge(Star):
                 group_id=int(group), user_id=int(user), no_cache=True)
             if not isinstance(target, dict):
                 raise SyncUnavailable("unmapped")
-            if target.get("role") in ("owner", "admin"):
-                raise SyncUnavailable("permission_denied")
+            if protected_member(target):
+                raise SyncUnavailable("protected_target")
             await self._onebot(platform, "set_group_ban", group_id=int(group), user_id=int(user),
-                               duration=0 if remove else max(1, min(2592000, math.ceil(until - time.time()))))
+                               duration=0 if remove else max(1, min(MAX_MUTE_WINDOW, math.ceil(until - time.time()))))
         else:
             raise SyncUnavailable("unsupported")
 
@@ -1011,16 +1251,8 @@ class QQAuthBridge(Star):
                     group_id=int(group), user_id=int(user), no_cache=True)
                 actual = epoch_seconds(member.get("shut_up_timestamp"))
             else:
-                status = await self._official_request(platform, "GET", "/v2/groups/" + quote(group, safe="")
-                                                      + "/restrict_chat_setting")
-                members = status.get("members", [])
-                member = next((entry for entry in members if isinstance(entry, dict)
-                    and str(entry.get("member_openid", "")) == user), {})
-                actual = member.get("mute_expire_at")
-                if isinstance(actual, str):
-                    actual = datetime.fromisoformat(actual.replace("Z", "+00:00")).timestamp()
-                else:
-                    actual = epoch_seconds(actual)
+                actual = await self._official_mute_expiry(platform, "/v2/groups/" + quote(group, safe="")
+                                                          + "/restrict_chat_setting", user)
             return abs(actual - lease["until"]) <= 3
         except Exception:
             return False
@@ -1058,9 +1290,16 @@ class QQAuthBridge(Star):
             if remove and protected_keys and key in protected_keys:
                 statuses.append("still_active")
                 continue
-            lease = self._mute_leases.get(key)
+            lease = self._mute_leases.get(key, {})
+            local = group_expiry(lease, now)
             game_id = str(punishment.get("id", ""))
+            if game_id and lease.get("game_id") == game_id and lease.get("removed"):
+                statuses.append("group_removed")
+                continue
             if remove:
+                if local is not None:
+                    statuses.append("still_active")
+                    continue
                 if not lease or not game_id or lease.get("game_id") != game_id:
                     statuses.append("not_owned")
                     continue
@@ -1075,20 +1314,26 @@ class QQAuthBridge(Star):
             if not remove and expiry and expiry <= now:
                 statuses.append("expired")
                 continue
-            if (not remove and lease and lease.get("game_id") == game_id
-                    and lease.get("game_expires") == expiry and lease.get("until", 0) > now + 120):
-                statuses.append("success")
-                continue
-            until = min(expiry or now + 2592000, now + 2592000)
+            desired = longest_expiry(expiry, local) if local is not None else expiry
+            until = mute_window(desired, now)
+            if not remove:
+                next_lease = {"platform": pid, "group": group, "qq": user, "until": until,
+                    "game_expires": expiry, "game_id": game_id, "player": str(punishment.get("player", ""))}
+                if local is not None:
+                    next_lease["group_expires"] = local
+                if ((local is not None or (lease.get("game_id") == game_id and lease.get("game_expires") == expiry))
+                        and current_window(lease, desired, now)):
+                    self._mute_leases[key] = {**next_lease, "until": lease["until"]}
+                    self._save_state()
+                    statuses.append("success")
+                    continue
             try:
                 await self._apply_group_mute(pid, group, user, until, remove)
                 statuses.append("success")
                 if remove:
                     self._mute_leases.pop(key, None)
                 else:
-                    self._mute_leases[key] = {"platform": pid, "group": group, "qq": user,
-                        "until": until, "game_expires": expiry, "game_id": game_id,
-                        "player": str(punishment.get("player", ""))}
+                    self._mute_leases[key] = next_lease
                 self._save_state()
             except SyncUnavailable as error:
                 statuses.append(error.status)
@@ -1098,7 +1343,7 @@ class QQAuthBridge(Star):
                 retry = True
         return list(dict.fromkeys(statuses)), retry
 
-    async def _reconcile_mutes(self, snapshot):
+    async def _reconcile_mutes(self, snapshot, revision=None):
         # A missing punishment service must never look like "all players unmuted".
         if snapshot.get("mute_state_available") is not True:
             return
@@ -1113,14 +1358,29 @@ class QQAuthBridge(Star):
             by_punishment.setdefault(identity, (punishment, set()))[1].add(key)
         now = time.time()
         async with self._sync_lock:
+            if revision is not None and revision != self._mute_revision:
+                return
             for identity, (punishment, keys) in by_punishment.items():
                 if now < self._sync_retry_at.get(identity, 0):
                     continue
                 statuses, retry = await self._sync_mute(punishment, only_keys=keys)
-                if any(status != "success" for status in statuses):
+                if any(status not in ("success", "group_removed") for status in statuses):
                     self._sync_retry_at[identity] = now + (30 if retry else 300)
             for key, lease in list(self._mute_leases.items()):
                 if key in active_keys:
+                    continue
+                local = group_expiry(lease, now)
+                if local is not None:
+                    if current_window(lease, local, now):
+                        continue
+                    if not await self._lease_unchanged(lease):
+                        continue
+                    try:
+                        until = mute_window(local, now)
+                        await self._apply_group_mute(lease["platform"], lease["group"], lease["qq"], until)
+                        self._mute_leases[key] = {**lease, "until": until, "game_id": "", "game_expires": 0}
+                    except Exception:
+                        pass
                     continue
                 if lease.get("until", 0) <= now:
                     del self._mute_leases[key]
@@ -1135,7 +1395,7 @@ class QQAuthBridge(Star):
                     pass
             self._save_state()
 
-    async def _deliver_events(self, events, active_mutes=None):
+    async def _deliver_events(self, events, active_mutes=None, revision=None):
         active_ids = {str(item.get("id")) for item in active_mutes if isinstance(item, dict)} if isinstance(
             active_mutes, list) else None
         active_targets = self._active_mute_targets(active_mutes) if isinstance(active_mutes, list) else {}
@@ -1154,10 +1414,12 @@ class QQAuthBridge(Star):
                 action = str(raw.get("action", "")).upper()
                 statuses, retry = [], False
                 if action in ("MUTE", "UNMUTE"):
-                    if action == "MUTE" and active_ids is not None and str(raw.get("id")) not in active_ids:
-                        statuses = ["expired"]
-                    else:
-                        async with self._sync_lock:
+                    async with self._sync_lock:
+                        if revision is not None and revision != self._mute_revision:
+                            continue
+                        if action == "MUTE" and active_ids is not None and str(raw.get("id")) not in active_ids:
+                            statuses = ["expired"]
+                        else:
                             statuses, retry = await self._sync_mute({**raw, "id": raw.get("id", identity)},
                                 remove=action == "UNMUTE",
                                 only_keys={key for key, item in active_targets.items()
@@ -1194,13 +1456,14 @@ class QQAuthBridge(Star):
             while not self._closed:
                 try:
                     acks = list(self._pending_acks)
+                    revision = self._mute_revision
                     snapshot = await asyncio.to_thread(self._request_json, {"ack_ids": acks}, True)
                     self._pending_acks = [value for value in self._pending_acks if value not in acks]
                     self._last_success_at = time.time()
                     self._bridge_error = None
                     await self._deliver_events(snapshot.get("events", []),
-                        snapshot.get("active_mutes") if snapshot.get("mute_state_available") is True else None)
-                    await self._reconcile_mutes(snapshot)
+                        snapshot.get("active_mutes") if snapshot.get("mute_state_available") is True else None, revision)
+                    await self._reconcile_mutes(snapshot, revision)
                 except Exception as error:
                     snapshot = None
                     self._bridge_error = failure_reason(error)

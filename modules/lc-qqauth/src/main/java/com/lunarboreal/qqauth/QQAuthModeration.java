@@ -18,48 +18,71 @@ import java.util.regex.Pattern;
 /** Privileged group commands use transport-attested roles, never roles from message text. */
 final class QQAuthModeration {
     private static final Pattern DURATION = Pattern.compile("([1-9][0-9]*)(month|s|m|h|d|w|y)", Pattern.CASE_INSENSITIVE);
+    private static final String MISSING_TARGET = "🔎 **未找到玩家**\n请检查玩家名称或被提及 QQ 的绑定关系。";
     private final QQAuthModule module;
     private final Map<String, JsonObject> completed = new LinkedHashMap<>();
 
     QQAuthModeration(QQAuthModule module) { this.module = module; }
 
     synchronized JsonObject handle(JsonObject request) throws Exception {
+        String action = string(request, "action", 20).toLowerCase(Locale.ROOT);
+        boolean preflight = action.equals("resolve_mute");
+        if (!preflight && !Set.of("lookup", "mute", "ban", "kick", "unmute", "unban").contains(action))
+            throw new IllegalArgumentException("Unknown moderation action");
+        try {
+            return handleAction(request, action, preflight);
+        } catch (IllegalArgumentException invalid) {
+            if (!preflight) throw invalid;
+            return reply("invalid_request", "📝 **禁言预检参数无效**\n请检查目标和操作后重试。");
+        }
+    }
+
+    private JsonObject handleAction(JsonObject request, String action, boolean preflight) throws Exception {
         String group = string(request, "group_id", 255);
         String sender = string(request, "sender_id", 255);
         String platform = string(request, "platform_id", 255);
-        String action = string(request, "action", 20).toLowerCase(Locale.ROOT);
-        if (!Set.of("lookup", "mute", "ban", "kick", "unmute", "unban").contains(action))
-            throw new IllegalArgumentException("Unknown moderation action");
         boolean transportAdmin = request.has("actor_admin") && request.get("actor_admin").isJsonPrimitive()
                 && request.getAsJsonPrimitive("actor_admin").isBoolean() && request.get("actor_admin").getAsBoolean();
-        boolean serverAdmin = module.bindings.repository().all().stream()
-                .anyMatch(binding -> binding.qq().equals(sender) && module.serverAdministrators().contains(binding.uuid()));
-        if (!transportAdmin && !serverAdmin) return reply("🔐 **无权操作**\n此命令仅限服务器、机器人或当前群管理员使用。");
+        if (!transportAdmin && (module.serverAdministrators().isEmpty() || module.bindings.repository().all().stream()
+                .noneMatch(binding -> binding.qq().equals(sender) && module.serverAdministrators().contains(binding.uuid()))))
+            return reply(preflight ? "forbidden" : null, "🔐 **无权操作**\n此命令仅限服务器、机器人或当前群管理员使用。");
         String requestId = string(request, "request_id", 255);
         String key = platform + "\n" + group + "\n" + sender + "\n" + requestId;
-        JsonObject previous = completed.get(key);
-        if (previous != null) return previous.deepCopy();
-        if (!module.admitModeration(group + ":" + sender)) return reply("⏳ **操作过于频繁**\n请稍后重试。");
+        if (!preflight) {
+            JsonObject previous = completed.get(key);
+            if (previous != null) return previous.deepCopy();
+        }
+        String rateKey = preflight ? "resolve_mute\n" + platform + "\n" + group + "\n" + sender : group + ":" + sender;
+        if (!module.admitModeration(rateKey))
+            return reply(preflight ? "rate_limited" : null, "⏳ **操作过于频繁**\n请稍后重试。");
+        String operation = preflight ? string(request, "mute_action", 20).toLowerCase(Locale.ROOT) : action;
+        if (preflight && !Set.of("mute", "unmute").contains(operation))
+            throw new IllegalArgumentException("Invalid mute_action");
         String targetType = string(request, "target_type", 10);
+        if (preflight && !Set.of("name", "qq").contains(targetType))
+            throw new IllegalArgumentException("Invalid target_type");
         String target = string(request, "target", 255);
         List<Target> targets = resolve(targetType, target);
-        if (targets.isEmpty()) return reply("🔎 **未找到玩家**\n请检查玩家名称或被提及 QQ 的绑定关系。");
-        if (!action.equals("lookup") && targets.size() > 1)
+        if (!preflight && targets.isEmpty()) return reply(MISSING_TARGET);
+        if (!preflight && !action.equals("lookup") && targets.size() > 1)
             return reply("🔎 **此 QQ 绑定了多个账号**\n请使用玩家名称指定目标："
                     + String.join("、", targets.stream().map(value -> GroupReply.code(value.name)).toList()));
         String reason = optional(request, "reason", 500);
         if (reason.isBlank()) reason = "违反服务器规则";
         Long duration = null;
-        if (action.equals("mute") || action.equals("ban")) {
+        if (operation.equals("mute") || operation.equals("ban")) {
             String rawDuration = optional(request, "duration", 64);
-            if (rawDuration.isBlank()) return reply("📝 **缺少处罚时长**\n格式：`/禁言 @QQ或玩家名 10m [理由]`，封禁同理。");
+            String invalidDuration = preflight ? "invalid_duration" : null;
+            if (rawDuration.isBlank()) return reply(invalidDuration,
+                    "📝 **缺少处罚时长**\n格式：`/禁言 @QQ或玩家名 10m [理由]`，封禁同理。");
             try { duration = duration(rawDuration); }
             catch (IllegalArgumentException invalid) {
-                return reply("📝 **时长无效**\n使用正整数及 `s/m/h/d/w/month/y`，例如 `30m`、`1month`；永久可用 `perm`。");
+                return reply(invalidDuration, "📝 **时长无效**\n使用正整数及 `s/m/h/d/w/month/y`，例如 `30m`、`1month`；永久可用 `perm`。");
             }
         }
         BanService bans = module.api().services().get(BanService.class).orElse(null);
-        if (bans == null) return reply("⚠ **处罚服务暂不可用**\n请检查 lc-ban 模块。");
+        if (bans == null) return reply(preflight ? "service_unavailable" : null, "⚠ **处罚服务暂不可用**\n请检查 lc-ban 模块。");
+        if (preflight) return muteResolution(targets, duration);
         if (action.equals("lookup")) {
             List<String> rows = new ArrayList<>();
             JsonArray players = new JsonArray();
@@ -90,7 +113,9 @@ final class QQAuthModeration {
         if (action.equals("unmute") || action.equals("unban")) {
             var punishment = action.equals("unmute") ? bans.activeMute(value.uuid) : bans.activeBan(value.uuid);
             if (punishment.isEmpty() || punishment.get().isExpired()) return reply("📋 **当前没有可解除的处罚**");
-            if (!bans.revoke(punishment.get().id(), operator)) return reply("⚠ **解除失败**\n处罚状态已发生变化，请重新查询。");
+            long punishmentId = punishment.get().id();
+            if (!bans.revoke(punishmentId, operator)) return reply("⚠ **解除失败**\n处罚状态已发生变化，请重新查询。");
+            data.addProperty("id", Long.toString(punishmentId));
             data.addProperty("expires_at", 0);
         } else {
             if (action.equals("kick") && !module.connections.containsKey(value.uuid))
@@ -118,6 +143,24 @@ final class QQAuthModeration {
         result.add("data", data);
         completed.put(key, result.deepCopy());
         if (completed.size() > 2000) completed.remove(completed.keySet().iterator().next());
+        return result;
+    }
+
+    private JsonObject muteResolution(List<Target> targets, Long duration) {
+        JsonArray players = new JsonArray();
+        for (Target target : targets) {
+            JsonObject row = new JsonObject();
+            row.addProperty("player", target.name);
+            row.addProperty("qq", target.binding == null ? "" : target.binding.qq());
+            row.addProperty("group", target.binding == null ? "" : target.binding.group());
+            players.add(row);
+        }
+        JsonObject data = new JsonObject();
+        data.addProperty("server_name", module.msg("group.server-name"));
+        data.addProperty("duration_ms", duration == null ? 0L : duration);
+        data.add("players", players);
+        JsonObject result = reply("authorized", targets.isEmpty() ? MISSING_TARGET : "🔎 **已找到禁言目标**");
+        result.add("data", data);
         return result;
     }
 
@@ -194,9 +237,14 @@ final class QQAuthModeration {
     }
 
     static JsonObject reply(String content) {
+        return reply(null, content);
+    }
+
+    private static JsonObject reply(String status, String content) {
         JsonObject result = new JsonObject();
         result.addProperty("ok", true);
         result.addProperty("handled", true);
+        if (status != null) result.addProperty("status", status);
         result.addProperty("reply", content);
         return result;
     }

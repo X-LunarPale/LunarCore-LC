@@ -564,10 +564,10 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         plugin = self.plugin({"group_id": "bound"})
         payloads = []
         plugin._post_moderation = lambda payload: (payloads.append(payload) or {
-            "ok": True, "handled": True, "reply": "已禁言", "data": {"player": "Player_Name"}})
+            "ok": True, "handled": True, "reply": "已封禁", "data": {"player": "Player_Name", "id": "1"}})
         for _ in range(2):
-            event = self.event("/禁言 Player_Name 30m 违规", admin=True)
-            self.assertEqual(["已禁言"], [item async for item in plugin.on_group_message(event)])
+            event = self.event("/封禁 Player_Name 30m 违规", admin=True)
+            self.assertEqual([], [item async for item in plugin.on_group_message(event)])
             self.assertTrue(event.stopped)
         self.assertEqual(payloads[0]["request_id"], payloads[1]["request_id"])
         self.assertEqual(64, len(payloads[0]["request_id"]))
@@ -577,6 +577,137 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("30m", payloads[0]["duration"])
         self.assertTrue(plugin._state_path.is_file())
 
+    @staticmethod
+    def resolution(players, milliseconds=30000):
+        return {"ok": True, "handled": True, "status": "authorized", "reply": "预检通过",
+                "data": {"server_name": "LunaAzure · 琉月·冰澜",
+                         "players": players, "duration_ms": milliseconds}}
+
+    async def test_direct_mute_then_game_and_other_same_app_group_without_echo(self):
+        plugin = self.plugin({"identity_routes": '{"bound":"bot"}'},
+                             {"bot": self.platform("qq_official")})
+        player = {"player": "Player_Name", "qq": "openid", "group": "bound"}
+        plugin._known_groups["bot:second"] = "bot"
+        calls = []
+        expires = (time.time() + 30) * 1000
+        def moderation(payload):
+            calls.append((payload["action"], payload["target_type"], payload["target"]))
+            if payload["action"] == "resolve_mute":
+                return self.resolution([player])
+            return {"ok": True, "handled": True, "reply": "已禁言", "data":
+                {"id": "mute1", "player": "Player_Name", "expires_at": expires}}
+        async def apply(pid, group, user, expiry, remove=False, direct=False):
+            calls.append((pid, group, user, direct))
+        plugin._post_moderation = moderation
+        plugin._request_json = lambda *_: {"mute_state_available": True, "active_mutes": []}
+        plugin._apply_group_mute = apply
+        event = self.event("", [Plain("/禁言 "), At("openid"), Plain(" 30s")], admin=True)
+        self.assertEqual([], [item async for item in plugin.on_group_message(event)])
+        self.assertEqual([("resolve_mute", "qq", "openid"), ("bot", "other", "openid", True),
+                          ("mute", "name", "Player_Name"), ("bot", "bound", "openid", False),
+                          ("bot", "second", "openid", False)], calls)
+        active = {"id": "mute1", "player": "Player_Name",
+                  "expires_at": expires, "bindings": [player]}
+        await plugin._reconcile_mutes({"mute_state_available": True, "active_mutes": [active]})
+        self.assertEqual(5, len(calls))
+
+    async def test_unbound_group_only_retains_lease_across_reload_and_duplicate_message(self):
+        plugin = self.plugin({"monitor_session": "manage:GroupMessage:group"},
+                             {"bot": self.platform("qq_official")})
+        requests, native, notices = [], [], []
+        def moderation(payload):
+            requests.append(payload)
+            return self.resolution([])
+        async def apply(*args, **kwargs): native.append(args)
+        async def alert(text): notices.append(text)
+        plugin._post_moderation, plugin._apply_group_mute, plugin._send_alert = moderation, apply, alert
+        def event():
+            return self.event("", [At("bot-user"), Plain("/mute "), At("openid"), Plain(" 30s")], admin=True)
+        self.assertEqual([], [item async for item in plugin.on_group_message(event())])
+        self.assertEqual(["resolve_mute"], [item["action"] for item in requests])
+        self.assertIn("仅处理当前群", notices[0])
+        restarted = self.plugin(platforms={"bot": self.platform("qq_official")})
+        restarted._load_state()
+        restarted._post_moderation, restarted._apply_group_mute = moderation, apply
+        self.assertEqual([], [item async for item in restarted.on_group_message(event())])
+        await restarted._reconcile_mutes({"mute_state_available": True, "active_mutes": []})
+        self.assertEqual(1, len(requests))
+        self.assertEqual(1, len(native))
+        self.assertIn("group_expires", restarted._mute_leases["bot:other:openid"])
+
+    async def test_mute_denial_and_protected_roles_never_write_native_or_game(self):
+        plugin = self.plugin(platforms={"bot": self.platform("qq_official")})
+        calls, sent = [], []
+        async def markdown(_, target, text, **kwargs): sent.append(text)
+        plugin._strict_markdown = markdown
+        def event(target):
+            return self.event("", [At("bot-user"), Plain("/禁言 "), At(target), Plain(" 30s")], admin=True)
+        plugin._post_moderation = lambda payload: (calls.append(payload["action"]) or {
+            "ok": True, "handled": True, "status": "forbidden", "reply": "**无权操作**"})
+        self.assertEqual([], [item async for item in plugin.on_group_message(event("openid"))])
+        self.assertEqual("**无权操作**", sent[-1])
+        plugin._post_moderation = lambda payload: (calls.append(payload["action"]) or self.resolution([]))
+        self.assertEqual([], [item async for item in plugin.on_group_message(event("bot-user"))])
+        self.assertIn("群主、群管理员或机器人", sent[-1])
+        async def role(_, method, path, payload=None):
+            if method == "POST":
+                self.fail("Protected target must be rejected before write")
+            return {"member": {"member_role": "owner"}}
+        plugin._official_request = role
+        self.assertEqual([], [item async for item in plugin.on_group_message(event("openid"))])
+        self.assertIn("群主、群管理员或机器人", sent[-1])
+        self.assertEqual(["resolve_mute"] * 3, calls)
+
+    async def test_official_member_read_does_not_block_write_and_partial_failure_is_visible(self):
+        plugin = self.plugin({"identity_routes": '{"other":"bot"}'}, {"bot": self.platform("qq_official")})
+        calls, sent = [], []
+        async def markdown(_, target, text, **kwargs): sent.append(text)
+        plugin._strict_markdown = markdown
+        async def request(_, method, path, payload=None):
+            calls.append(method)
+            if method == "GET":
+                raise bridge.SyncUnavailable("permission_denied")
+            self.assertEqual("openid", payload["members"][0]["member_openid"])
+            if fail_write:
+                raise bridge.SyncUnavailable("permission_denied")
+            return {}
+        def moderation(payload):
+            calls.append(payload["action"])
+            if payload["action"] == "resolve_mute":
+                return self.resolution([{"player": "Player", "qq": "openid", "group": "other"}])
+            return {"ok": True, "handled": True, "reply": "**游戏操作失败**"}
+        plugin._official_request, plugin._post_moderation = request, moderation
+        plugin._request_json = lambda *_: {"mute_state_available": True, "active_mutes": []}
+        event = self.event("/禁言 Player 30s", admin=True)
+        fail_write = True
+        self.assertEqual([], [item async for item in plugin.on_group_message(event)])
+        self.assertIn("机器人无群管理权限", sent[-1])
+        self.assertEqual(["resolve_mute", "GET", "GET", "POST"], calls)
+        fail_write = False
+        event.get_message_id = lambda: "retry-new-message"
+        self.assertEqual([], [item async for item in plugin.on_group_message(event)])
+        self.assertIn("当前群**：已禁言", sent[-1])
+        self.assertIn("游戏操作失败", sent[-1])
+        self.assertEqual(["resolve_mute", "GET", "GET", "POST", "mute"], calls[-5:])
+
+    async def test_unmute_keeps_other_account_mute_and_rejects_stale_poll(self):
+        plugin = self.plugin({"identity_routes": '{"other":"bot"}'}, {"bot": self.platform("qq_official")})
+        player = {"player": "Alt", "qq": "openid", "group": "other"}
+        long = {"player": "Main", "id": "long", "expires_at": 0, "bindings": [player]}
+        applied = []
+        async def apply(*args, **kwargs): applied.append(args)
+        plugin._apply_group_mute = apply
+        plugin._post_moderation = lambda payload: (self.resolution([player], 0)
+            if payload["action"] == "resolve_mute" else {"data": {"id": "old"}})
+        plugin._request_json = lambda *_: {"mute_state_available": True, "active_mutes": [long]}
+        event = self.event("/解除禁言 Alt", admin=True)
+        self.assertEqual([], [item async for item in plugin.on_group_message(event)])
+        self.assertFalse(applied[0][-1])
+        self.assertEqual("long", plugin._mute_leases["bot:other:openid"]["game_id"])
+        await plugin._reconcile_mutes({"mute_state_available": True, "active_mutes": []}, revision=0)
+        self.assertIn("bot:other:openid", plugin._mute_leases)
+        self.assertEqual(1, len(applied))
+
     async def test_missing_message_id_never_mutates(self):
         plugin = self.plugin()
         plugin._post_moderation = lambda _: self.fail("Must not mutate without idempotency identity")
@@ -584,6 +715,16 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         event.get_message_id = lambda: ""
         results = [item async for item in plugin.on_group_message(event)]
         self.assertIn("稳定消息身份", results[0])
+        self.assertTrue(event.stopped)
+
+    async def test_busy_moderation_replies_before_calling_bridge(self):
+        plugin = self.plugin()
+        plugin._slots = asyncio.Semaphore(0)
+        plugin._post_moderation = lambda _: self.fail("Moderation bridge must not run while busy")
+        event = self.event("/mute Player 30s", admin=True)
+        results = [item async for item in plugin.on_group_message(event)]
+        self.assertEqual(1, len(results))
+        self.assertIn("**管理操作繁忙**", results[0])
         self.assertTrue(event.stopped)
 
     async def test_only_real_roles_or_bot_admin_are_trusted(self):
@@ -728,7 +869,7 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
                 "expires_at": 1796356800000 + 4000000000, "bindings": [{"qq": "openid", "group": "original"}]})
         self.assertEqual(["success"], statuses)
         self.assertFalse(retry)
-        self.assertEqual(["GET", "POST"], [item[0] for item in requests])
+        self.assertEqual(["GET", "GET", "POST"], [item[0] for item in requests])
         body = requests[-1][2]
         self.assertEqual("add", body["members"][0]["op"])
         expiry = bridge.datetime.fromisoformat(body["members"][0]["mute_expire_at"].replace("Z", "+00:00")).timestamp()
@@ -743,6 +884,32 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(["permission_denied"], statuses)
         self.assertFalse(retry)
         self.assertEqual({}, plugin._mute_leases)
+
+    async def test_game_mute_uses_official_restrictions_when_member_api_is_unavailable_to_app(self):
+        plugin = self.plugin({"identity_routes": '{"original":"one"}'}, {"one": self.platform("qq_official")})
+        requests = []
+        async def request(_, method, path, payload=None):
+            requests.append((method, path))
+            if "/members/" in path:
+                raise bridge.SyncUnavailable("permission_denied", "11253")
+            if method == "GET":
+                return {"members": [{"member_openid": "openid", "mute_expire_at": time.time() + 600}]}
+            self.assertEqual("openid", payload["members"][0]["member_openid"])
+            self.assertEqual("update", payload["members"][0]["op"])
+            if reject_target:
+                raise bridge.SyncUnavailable("protected_target", "40103004")
+            return {}
+        plugin._official_request = request
+        punishment = {"id": "game", "bindings": [{"qq": "openid", "group": "original"}]}
+        reject_target = True
+        self.assertEqual((["protected_target"], False), await plugin._sync_mute(punishment))
+        self.assertEqual({}, plugin._mute_leases)
+        reject_target = False
+        self.assertEqual((["success"], False), await plugin._sync_mute(punishment))
+        self.assertEqual([("GET", "/v2/groups/original/members/openid"),
+                          ("GET", "/v2/groups/original/restrict_chat_setting"),
+                          ("POST", "/v2/groups/original/restrict_chat_setting")] * 2, requests)
+        self.assertEqual("game", plugin._mute_leases["one:original:openid"]["game_id"])
 
     async def test_native_mute_lease_retries_notification_without_duplicate_mute(self):
         plugin = self.plugin({"identity_routes": '{"100":"one"}'}, {"one": self.platform("aiocqhttp")})
@@ -952,11 +1119,16 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(http._headers, seen[0]["headers"])
         self.assertFalse(seen[0]["allow_redirects"])
         for status, data, expected in ((403, {}, "permission_denied"), (404, {}, "unsupported"),
+                                       (400, {"code": 11703}, "permission_denied"),
+                                       (400, {"code": 11253}, "permission_denied"),
+                                       (400, {"code": 40103004}, "protected_target"),
                                        (500, {}, "failed"), (200, {"code": 123}, "failed")):
             response.status, response.data = status, data
             with self.assertRaises(bridge.SyncUnavailable) as raised:
                 await plugin._official_request(platform, "POST", "/v2/groups/group/messages")
             self.assertEqual(expected, raised.exception.status)
+            if status == 400:
+                self.assertEqual(str(data["code"]), raised.exception.official_code)
 
     def test_monitor_accepts_legal_report_batch_larger_than_64k(self):
         snapshot = {"ok": True, "available": True, "instance_id": "one", "sampled_at": 1000,

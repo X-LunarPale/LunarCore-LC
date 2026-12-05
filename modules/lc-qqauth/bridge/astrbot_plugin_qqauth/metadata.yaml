@@ -1,7 +1,7 @@
 name: astrbot_plugin_qqauth
 display_name: QQAuth 群验证桥接
 desc: QQ 账号验证、紧急冻结与恢复、独立异常告警和可视化桥接配置。
-version: 2.3.0
+version: 2.3.1
 author: QQAuth contributors / LunarBoreal
 repo: https://github.com/X-LunarPale/astrbot_plugin_qqauth
 support_platforms:
