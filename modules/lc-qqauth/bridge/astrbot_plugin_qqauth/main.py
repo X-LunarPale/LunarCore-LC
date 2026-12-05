@@ -33,7 +33,7 @@ DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_ERROR_REPLY = "QQ 验证服务暂不可用，请稍后重试。"
 DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.2"
+VERSION = "2.3.3"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
@@ -519,8 +519,11 @@ class QQAuthBridge(Star):
 
     async def _start_monitor(self):
         monitor_session = str(self.config.get("monitor_session", "")).strip()
-        if self.config.get("monitor_enabled", False) and monitor_session:
-            if self.config.get("monitor_qq_official_group", False):
+        alerts_enabled = bool(self.config.get("monitor_enabled", False) and monitor_session)
+        sync_enabled = (self.config.get("group_mute_sync_enabled", True)
+                        and bool(str(self.config.get("qqauth_token", "")).strip()))
+        if alerts_enabled or sync_enabled:
+            if alerts_enabled and self.config.get("monitor_qq_official_group", False):
                 platform_id, separator, group_openid = monitor_session.partition(":GroupMessage:")
                 if not platform_id or not separator or not group_openid or ":" in group_openid:
                     raise ValueError("Invalid QQ Official group monitor_session")
@@ -529,10 +532,12 @@ class QQAuthBridge(Star):
                 ("monitor_max_mspt", 60, 1, 60000), ("monitor_sustain_seconds", 60, 1, 3600),
                 ("monitor_failure_seconds", 15, 1, 3600), ("monitor_cooldown_seconds", 300, 1, 86400),
             ]:
+                if key != "monitor_interval_seconds" and not alerts_enabled:
+                    continue
                 value = float(self.config.get(key, default))
                 if not math.isfinite(value) or not minimum <= value <= maximum:
                     raise ValueError("Invalid " + key)
-            self._monitor_task = asyncio.create_task(self._monitor_loop(), name="qqauth-server-monitor")
+            self._monitor_task = asyncio.create_task(self._monitor_loop(alerts_enabled), name="qqauth-server-monitor")
             logger.info("QQAuth 独立监控已启动")
 
     async def _stop_monitor(self):
@@ -1235,12 +1240,12 @@ class QQAuthBridge(Star):
         if not self.config.get("group_mute_sync_enabled", True):
             return ["disabled"], False
         targets = self._binding_targets(punishment.get("bindings"))
+        if not targets:
+            return ["unmapped"], False
         if only_keys is not None:
             targets = {key: value for key, value in targets.items() if key in only_keys}
             if not targets:
                 return ["still_active"], False
-        if not targets:
-            return ["unmapped"], False
         statuses, retry = [], False
         now = time.time()
         expiry = epoch_seconds(punishment.get("expires_at"))
@@ -1303,7 +1308,7 @@ class QQAuthBridge(Star):
 
     async def _reconcile_mutes(self, snapshot, revision=None):
         # A missing punishment service must never look like "all players unmuted".
-        if snapshot.get("mute_state_available") is not True:
+        if not self.config.get("group_mute_sync_enabled", True) or snapshot.get("mute_state_available") is not True:
             return
         active = snapshot.get("active_mutes")
         if not isinstance(active, list):
@@ -1353,8 +1358,8 @@ class QQAuthBridge(Star):
                     pass
             self._save_state()
 
-    async def _deliver_events(self, events, active_mutes=None, revision=None):
-        active_ids = {str(item.get("id")) for item in active_mutes if isinstance(item, dict)} if isinstance(
+    async def _deliver_events(self, events, active_mutes=None, revision=None, *, mute_state_available=None):
+        active_by_id = {str(item.get("id")): item for item in active_mutes if isinstance(item, dict)} if isinstance(
             active_mutes, list) else None
         active_targets = self._active_mute_targets(active_mutes) if isinstance(active_mutes, list) else {}
         for event in events if isinstance(events, list) else []:
@@ -1375,14 +1380,22 @@ class QQAuthBridge(Star):
                     async with self._sync_lock:
                         if revision is not None and revision != self._mute_revision:
                             continue
-                        if action == "MUTE" and active_ids is not None and str(raw.get("id")) not in active_ids:
-                            statuses = ["expired"]
-                        else:
-                            statuses, retry = await self._sync_mute({**raw, "id": raw.get("id", identity)},
-                                remove=action == "UNMUTE",
-                                only_keys={key for key, item in active_targets.items()
-                                           if str(item.get("id")) == str(raw.get("id"))}
-                                    if action == "MUTE" and active_ids is not None else None,
+                        if self.config.get("group_mute_sync_enabled", True) and mute_state_available is False:
+                            continue
+                        punishment = {**raw, "id": raw.get("id", identity)}
+                        only_keys = None
+                        if action == "MUTE" and active_by_id is not None:
+                            game_id = str(punishment["id"])
+                            current = active_by_id.get(game_id)
+                            if current is not None:
+                                punishment = current
+                                only_keys = {key for key, item in active_targets.items()
+                                             if str(item.get("id")) == game_id}
+                            elif self.config.get("group_mute_sync_enabled", True):
+                                statuses = ["unmapped" if raw.get("bindings") == [] else "expired"]
+                        if not statuses:
+                            statuses, retry = await self._sync_mute(punishment, remove=action == "UNMUTE",
+                                only_keys=only_keys,
                                 protected_keys=set(active_targets) if action == "UNMUTE" else None)
                 data["sync_status"] = "；".join(SYNC_LABELS[status] for status in statuses) or "无需同步群禁言"
                 if retry:
@@ -1407,8 +1420,8 @@ class QQAuthBridge(Star):
                 self._last_alert_error = delivery_failure(error) + "；事件将在下次轮询重试"
                 logger.warning("QQAuth 事件通知未送达：" + type(error).__name__)
 
-    async def _monitor_loop(self):
-        alarm = HealthAlarm(self.config)
+    async def _monitor_loop(self, alerts_enabled):
+        alarm = HealthAlarm(self.config) if alerts_enabled else None
         pending = []
         try:
             while not self._closed:
@@ -1419,8 +1432,11 @@ class QQAuthBridge(Star):
                     self._pending_acks = [value for value in self._pending_acks if value not in acks]
                     self._last_success_at = time.time()
                     self._bridge_error = None
-                    await self._deliver_events(snapshot.get("events", []),
-                        snapshot.get("active_mutes") if snapshot.get("mute_state_available") is True else None, revision)
+                    if alerts_enabled:
+                        mute_state_available = snapshot.get("mute_state_available")
+                        await self._deliver_events(snapshot.get("events", []),
+                            snapshot.get("active_mutes") if mute_state_available is True else None,
+                            revision, mute_state_available=mute_state_available)
                     await self._reconcile_mutes(snapshot, revision)
                 except Exception as error:
                     snapshot = None
@@ -1429,7 +1445,8 @@ class QQAuthBridge(Star):
                         error.close()
                 self._last_poll_at = time.time()
                 self._snapshot = snapshot
-                pending.extend(alarm.observe(snapshot, time.time()))
+                if alarm is not None:
+                    pending.extend(alarm.observe(snapshot, time.time()))
                 # Keep a bounded queue during bot-adapter outages and retry unsent notifications.
                 pending = pending[-10:]
                 self._pending_alerts = len(pending)

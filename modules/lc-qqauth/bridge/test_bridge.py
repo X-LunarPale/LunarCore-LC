@@ -323,9 +323,10 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(event.stopped)
 
     async def test_saved_monitor_settings_take_effect_without_reload(self):
-        config = SavedConfig({"qqauth_token": "unit-token", "group_id": "original"})
+        config = SavedConfig({"qqauth_token": "unit-token", "group_id": "original", "group_mute_sync_enabled": False})
         plugin = bridge.QQAuthBridge(None, config)
-        async def wait_for_cancel():
+        async def wait_for_cancel(alerts_enabled):
+            self.assertTrue(alerts_enabled)
             await asyncio.Future()
         plugin._monitor_loop = wait_for_cancel
         web.request.payload = {"monitor_enabled": True, "monitor_session": "platform:GroupMessage:group"}
@@ -923,6 +924,64 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([("GET", "/v2/groups/original/restrict_chat_setting"),
                           ("POST", "/v2/groups/original/restrict_chat_setting")] * 2, requests)
         self.assertEqual("game", plugin._mute_leases["one:original:openid"]["game_id"])
+
+    async def test_game_mute_polls_bridge_without_management_alerts(self):
+        mute = {"id": "game", "player": "Player", "expires_at": (time.time() + 600) * 1000,
+                "bindings": [{"qq": "openid", "group": "original"}]}
+        http_requests = []
+
+        def respond(handler):
+            payload = json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))
+            http_requests.append((handler.path, handler.headers["X-QQAuth-Token"], payload))
+            handler.send_response(200)
+            handler.end_headers()
+            handler.wfile.write(json.dumps({"ok": True, "available": True, "instance_id": "game-server",
+                "sampled_at": time.time() * 1000, "mute_state_available": True, "active_mutes": [mute],
+                "events": [{"id": "event", "type": "punishment", "data": {**mute, "action": "MUTE"}}]}).encode())
+
+        platform = self.platform("qq_official")
+        plugin = self.plugin({"qqauth_url": Tests.server(self, respond), "qqauth_token": "unit-token",
+                              "identity_routes": '{"original":"bot"}'}, {"bot": platform})
+        requests = []
+        applied = asyncio.Event()
+
+        async def request(actual_platform, method, path, payload=None):
+            self.assertIs(platform, actual_platform)
+            requests.append((method, path, payload))
+            if method == "POST":
+                applied.set()
+            return {}
+
+        plugin._official_request = request
+        await plugin.initialize()
+        try:
+            await asyncio.wait_for(applied.wait(), timeout=3)
+            self.assertEqual([("/qqauth/monitor", "unit-token", {"ack_ids": []})], http_requests)
+            self.assertEqual([], plugin._pending_acks)
+            path = "/v2/groups/original/restrict_chat_setting"
+            self.assertEqual([("GET", path), ("POST", path)], [(method, url) for method, url, _ in requests])
+            member = requests[-1][2]["members"][0]
+            self.assertEqual(("add", "openid"), (member["op"], member["member_openid"]))
+            self.assertAlmostEqual(mute["expires_at"] / 1000,
+                bridge.datetime.fromisoformat(member["mute_expire_at"].replace("Z", "+00:00")).timestamp(), delta=1)
+            self.assertEqual("game", plugin._mute_leases["bot:original:openid"]["game_id"])
+        finally:
+            await plugin.terminate()
+
+    async def test_game_mute_event_waits_for_ready_snapshot(self):
+        plugin = self.plugin({"identity_routes": '{"100":"one"}'}, {"one": self.platform("aiocqhttp")})
+        calls, sent = [], []
+        async def apply(*args): calls.append(args)
+        async def send(text): sent.append(text); return True
+        plugin._apply_group_mute, plugin._send_alert = apply, send
+        mute = {"id": "game", "player": "Player", "bindings": [{"qq": "123", "group": "100"}]}
+        event = {"id": "e", "type": "punishment", "data": {**mute, "action": "MUTE"}}
+        await plugin._deliver_events([event], mute_state_available=False)
+        self.assertEqual([], calls + sent + plugin._pending_acks)
+        await plugin._deliver_events([event], active_mutes=[mute], mute_state_available=True)
+        self.assertEqual(1, len(calls))
+        self.assertIn("已同步", sent[0])
+        self.assertEqual(["e"], plugin._pending_acks)
 
     async def test_native_mute_lease_retries_notification_without_duplicate_mute(self):
         plugin = self.plugin({"identity_routes": '{"100":"one"}'}, {"one": self.platform("aiocqhttp")})

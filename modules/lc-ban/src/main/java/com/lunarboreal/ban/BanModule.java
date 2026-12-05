@@ -67,9 +67,12 @@ public final class BanModule extends LcModule {
     public void onEnable() {
         loadRuntimeConfig();
         reloadSettings();
-        store = new PunishmentStore(this, api().database());
-        store.init();
-        provide(BanService.class, store.asService());
+        final PunishmentStore s = new PunishmentStore(this, api().database());
+        store = s;
+        s.init();
+        s.loadedFuture().thenRun(() -> onMain(() -> {
+            if (store == s && isEnabled()) provide(BanService.class, s.asService());
+        }));
 
         registerPermissions();
         BanCommands.registerAll(this);
@@ -80,7 +83,6 @@ public final class BanModule extends LcModule {
             registerListener(new BukkitChatListener(this));
         }
         // 每 30 秒清理过期处罚
-        final PunishmentStore s = store;
         runAsyncTimer(s::sweepExpired, 20L * 30, 20L * 30);
         // 多服共享数据库：定时增量同步其它服的新处罚 / 撤销
         long syncTicks = Math.max(5, config().getLong("multi-server.sync-seconds", 15)) * 20L;

@@ -861,6 +861,42 @@ class OptionalVerificationTest {
         assertEquals(1, reopened.pending().size());
     }
 
+    @Test void monitorKeepsMuteEventsAndBindingsWhilePunishmentStateIsUnavailable() throws Exception {
+        enableImmediateTasks();
+        module.bindings.repository().bind(new Binding(uuid, "Player", "qq", "group", 1), 1);
+        setField(QQAuthModule.class, module, "health", new ServerHealth(15_000));
+        var monitor = QQAuthModule.class.getDeclaredMethod("monitorRequest", com.google.gson.JsonObject.class);
+        monitor.setAccessible(true);
+        var request = new com.google.gson.JsonObject();
+
+        var outbox = new com.lunarboreal.qqauth.bridge.AdminOutbox(database);
+        outbox.initialize();
+        setField(QQAuthModule.class, module, "adminOutbox", outbox);
+        var event = new com.google.gson.JsonObject();
+        event.addProperty("action", "MUTE");
+        event.addProperty("id", "42");
+        event.addProperty("target", uuid.toString());
+        String eventId = outbox.publish("punishment", event);
+
+        var unavailable = com.google.gson.JsonParser.parseString((String) monitor.invoke(module, request)).getAsJsonObject();
+        assertFalse(unavailable.get("mute_state_available").getAsBoolean());
+        assertEquals(0, unavailable.getAsJsonArray("active_mutes").size());
+        assertEquals(eventId, unavailable.getAsJsonArray("events").get(0).getAsJsonObject().get("id").getAsString());
+
+        banService = proxy(BanService.class, (method, args) -> method.equals("activeMute") ? Optional.of(
+                new BanService.Punishment(42, BanService.Type.MUTE, uuid, "Player", null,
+                        "Spam", "Admin", 1, null, true, null)) : null);
+        var loaded = com.google.gson.JsonParser.parseString((String) monitor.invoke(module, request)).getAsJsonObject();
+        assertTrue(loaded.get("mute_state_available").getAsBoolean());
+        var data = loaded.getAsJsonArray("events").get(0).getAsJsonObject().getAsJsonObject("data");
+        var mute = loaded.getAsJsonArray("active_mutes").get(0).getAsJsonObject();
+        assertEquals("42", mute.get("id").getAsString());
+        assertEquals(mute.getAsJsonArray("bindings"), data.getAsJsonArray("bindings"));
+        assertEquals("qq", mute.getAsJsonArray("bindings").get(0).getAsJsonObject().get("qq").getAsString());
+        assertEquals("group", mute.getAsJsonArray("bindings").get(0).getAsJsonObject().get("group").getAsString());
+        assertFalse(data.has("target"));
+    }
+
     private static com.google.gson.JsonObject moderationRequest(String action, boolean administrator, String id) {
         var request = new com.google.gson.JsonObject();
         request.addProperty("group_id", "another-group");
