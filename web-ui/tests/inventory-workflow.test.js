@@ -62,7 +62,7 @@ async function environment(context, filename = 'inventory/InventoryManager', pro
     ElMessage: { success: text => notices.push(text) },
     onBeforeRouteLeave: callback => { guards.leave = callback },
     onBeforeRouteUpdate: callback => { guards.update = callback },
-    MinecraftTextPreview: {}, InventoryItemIcon: {}
+    MinecraftTextPreview: {}, InventoryItemIcon: {}, CircleHelp: {}
   }
   const imports = Object.keys(script.imports)
   for (const name of imports) assert.ok(Object.hasOwn(scope, name), `Missing import: ${name}`)

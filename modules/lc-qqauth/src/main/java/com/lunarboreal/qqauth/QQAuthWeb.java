@@ -37,24 +37,35 @@ final class QQAuthWeb {
                 BanService bans = m.api().services().get(BanService.class).orElse(null);
                 var rows=all.subList(from,Math.min(all.size(),from+size)).stream().map(a -> {
                     var safety = m.safety == null ? null : m.safety.entry(a.uuid(), a.name()).orElse(null);
-                    boolean banKnown = bans != null;
-                    BanService.Punishment ban = null;
-                    if (bans != null) {
-                        try { ban = bans.activeBan(a.uuid()).filter(value -> value.active() && !value.isExpired()).orElse(null); }
-                        catch (RuntimeException unavailable) { banKnown = false; }
-                    }
+                    var ban = activePunishment(bans, a.uuid(), false);
+                    var mute = activePunishment(bans, a.uuid(), true);
                     var row = new LinkedHashMap<String, Object>(Map.of("uuid",a.uuid().toString(),"name",a.name(),"locked",a.locked(),
-                            "authenticated",ban == null && !m.safetyBlocked(a.uuid(), a.name()) && m.auth.isAuthenticated(a.uuid()),
+                            "authenticated",ban.value() == null && !m.safetyBlocked(a.uuid(), a.name()) && m.auth.isAuthenticated(a.uuid()),
                             "frozen",safety != null,"recoveryPending",safety != null && safety.state() == com.lunarboreal.qqauth.safety.AccountSafety.State.VERIFYING,
                             "frozenAt",safety == null ? 0L : safety.frozenAt(),
                             "createdAt",a.createdAt()));
-                    row.put("banStatusKnown", banKnown);
-                    row.put("banned", banKnown ? ban != null : null);
-                    row.put("banReason", ban == null ? "" : Messages.plain(ban.reason()));
-                    row.put("banExpiresAt", ban == null || ban.expiresAt() == null ? 0L : ban.expiresAt());
+                    punishmentFields(row, "ban", "banned", ban);
+                    punishmentFields(row, "mute", "muted", mute);
                     return row;
                 }).toList();
                 c.page(all.size(),rows);
+            });
+            r.get("/accounts/{name}/punishments", "qqauth.view", c -> {
+                if(!m.ready) { c.status(503); c.json(Map.of("error",m.msg("web.error.not-ready"))); return; }
+                var account = m.auth.account(c.pathParam("name")).orElse(null);
+                if(account==null) { c.status(404); c.json(Map.of("error",m.msg("web.error.account-not-found"))); return; }
+                BanService bans = m.api().services().get(BanService.class).orElse(null);
+                boolean available = bans != null;
+                List<BanService.Punishment> history = List.of();
+                if (bans != null) {
+                    try {
+                        history = bans.history(account.uuid()).stream()
+                                .sorted(Comparator.comparingLong(BanService.Punishment::createdAt)
+                                        .thenComparingLong(BanService.Punishment::id).reversed()).toList();
+                    } catch (RuntimeException unavailable) { available = false; }
+                }
+                c.json(Map.of("name", account.name(), "available", available, "total", history.size(), "limit", 20,
+                        "items", history.stream().limit(20).map(QQAuthWeb::punishmentRow).toList()));
             });
             r.post("/accounts/{name}/{action}","qqauth.manage",c -> {
                 if(!m.ready) { c.status(503); c.json(Map.of("error",m.msg("web.error.not-ready"))); return; }
@@ -92,6 +103,10 @@ final class QQAuthWeb {
                 .column("frozen",m.msg("web.column.frozen"),"bool").column("recoveryPending",m.msg("web.column.recovery-pending"),"bool")
                 .column("banStatusKnown",m.msg("web.column.ban-status-known"),"bool").column("banned",m.msg("web.column.banned"),"bool")
                 .column("banReason",m.msg("web.column.ban-reason")).column("banExpiresAt",m.msg("web.column.ban-expires-at"),"datetime")
+                .column("banOperator",m.msg("web.column.ban-operator")).column("banCreatedAt",m.msg("web.column.ban-created-at"),"datetime")
+                .column("muteStatusKnown",m.msg("web.column.mute-status-known"),"bool").column("muted",m.msg("web.column.muted"),"bool")
+                .column("muteReason",m.msg("web.column.mute-reason")).column("muteExpiresAt",m.msg("web.column.mute-expires-at"),"datetime")
+                .column("muteOperator",m.msg("web.column.mute-operator")).column("muteCreatedAt",m.msg("web.column.mute-created-at"),"datetime")
                 .column("authenticated",m.msg("web.column.authenticated"),"bool").column("frozenAt",m.msg("web.column.frozen-at"),"datetime")
                 .column("createdAt",m.msg("web.column.created-at"),"datetime");
         for(String action:List.of("lock","unlock","delete","forceunbind"))
@@ -102,5 +117,51 @@ final class QQAuthWeb {
         m.webPanel(WebPanel.of("accounts",m.msg("web.panel.title")).icon("shield").permission("qqauth.view")
                 .section(new WebPanel.Stats(m.msg("web.section.auth-status"),"stats").refresh(10)).section(table)
                 .section(new WebPanel.Text(m.msg("web.section.configuration"),m.msg("web.configuration-description"))));
+    }
+
+    private record ActivePunishment(boolean known, BanService.Punishment value) {}
+
+    private static ActivePunishment activePunishment(BanService service, UUID uuid, boolean mute) {
+        if (service == null) return new ActivePunishment(false, null);
+        try {
+            var value = (mute ? service.activeMute(uuid) : service.activeBan(uuid))
+                    .filter(punishment -> punishment.active() && !punishment.isExpired()).orElse(null);
+            return new ActivePunishment(true, value);
+        } catch (RuntimeException unavailable) {
+            return new ActivePunishment(false, null);
+        }
+    }
+
+    private static void punishmentFields(Map<String, Object> row, String prefix, String status, ActivePunishment state) {
+        var value = state.value();
+        row.put(prefix + "StatusKnown", state.known());
+        row.put(status, state.known() ? value != null : null);
+        row.put(prefix + "Reason", value == null ? "" : punishmentText(value.reason()));
+        row.put(prefix + "Operator", value == null ? "" : punishmentText(value.operator()));
+        row.put(prefix + "CreatedAt", value == null ? 0L : value.createdAt());
+        row.put(prefix + "ExpiresAt", value == null || value.expiresAt() == null ? 0L : value.expiresAt());
+    }
+
+    private static Map<String, Object> punishmentRow(BanService.Punishment value) {
+        boolean expired = value.isExpired();
+        String revokedBy = punishmentText(value.revokedBy());
+        String status = value.type() == BanService.Type.KICK ? "executed"
+                : !revokedBy.isBlank() ? "revoked" : expired ? "expired" : value.active() ? "active" : "inactive";
+        var row = new LinkedHashMap<String, Object>();
+        row.put("id", value.id());
+        row.put("type", value.type().name());
+        row.put("reason", punishmentText(value.reason()));
+        row.put("operator", punishmentText(value.operator()));
+        row.put("createdAt", value.createdAt());
+        row.put("expiresAt", value.expiresAt() == null ? 0L : value.expiresAt());
+        row.put("active", value.active() && !expired && value.type() != BanService.Type.KICK);
+        row.put("expired", expired);
+        row.put("revokedBy", revokedBy);
+        row.put("status", status);
+        return row;
+    }
+
+    private static String punishmentText(String value) {
+        return value == null ? "" : Messages.plain(value);
     }
 }

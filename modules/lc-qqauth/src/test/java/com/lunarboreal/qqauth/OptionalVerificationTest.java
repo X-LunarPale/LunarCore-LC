@@ -63,6 +63,7 @@ class OptionalVerificationTest {
     private Server previousServer;
     private LunarBorealAPI previousApi;
     private BanService banService;
+    private int auditCalls;
     private ThreadPoolExecutor immediateWorkers;
 
     @BeforeEach void setup() throws Exception {
@@ -633,13 +634,288 @@ class OptionalVerificationTest {
         assertTrue(status.contains("👥 **玩家**：1 / 20"));
         assertTrue(status.contains("⚡ **TPS**：19.50"));
         assertTrue(status.contains("⏱ **MSPT**：40.00 ms"));
-        assertTrue(status.contains("`extreme_world`（已加载）"));
+        assertFalse(status.contains("extreme_world"));
+        assertFalse(status.contains("已加载"));
         assertTrue(status.contains("⚙ **版本**：`Paper 26.3`"));
         assertFalse(status.contains("private-world-uuid"));
     }
 
     private void useBanService(BanService.Punishment punishment) {
         banService = proxy(BanService.class, (method, args) -> method.equals("activeBan") ? Optional.ofNullable(punishment) : null);
+    }
+
+    @Test void moderationRequiresAttestedAdministratorAndRejectsTextClaims() throws Exception {
+        enableImmediateTasks();
+        var service = new QQAuthModeration(module);
+        var request = moderationRequest("mute", false, "denied");
+        request.addProperty("target", "admin");
+        request.addProperty("role", "owner");
+        assertTrue(service.handle(request).get("reply").getAsString().contains("无权操作"));
+        request.addProperty("actor_admin", "true");
+        assertTrue(service.handle(request).get("reply").getAsString().contains("无权操作"));
+    }
+
+    @Test void trustedGroupAdministratorCanMuteByNameAndRetryDoesNotPunishTwice() throws Exception {
+        enableImmediateTasks();
+        registerBoundAccount();
+        var calls = new ArrayList<Object[]>();
+        banService = proxy(BanService.class, (method, args) -> {
+            if (!method.equals("punish")) return Optional.empty();
+            calls.add(args);
+            return new BanService.Punishment(42, (BanService.Type) args[0], (UUID) args[1],
+                    (String) args[2], null, (String) args[4], (String) args[5],
+                    100, 100 + (Long) args[6], true, null);
+        });
+        var service = new QQAuthModeration(module);
+        var request = moderationRequest("mute", true, "same-message");
+        var first = service.handle(request);
+        assertTrue(first.get("reply").getAsString().contains("已在服务器禁言"));
+        assertFalse(first.get("reply").getAsString().contains("已同步"));
+        for (int retry = 0; retry < 20; retry++) assertEquals(first, service.handle(request));
+        assertEquals(1, calls.size());
+        assertEquals(BanService.Type.MUTE, calls.getFirst()[0]);
+        assertEquals(2_592_000_000L, calls.getFirst()[6]);
+        assertFalse(first.get("reply").getAsString().contains("UUID"));
+        request.addProperty("request_id", "next-message");
+        assertTrue(service.handle(request).get("reply").getAsString().contains("已在服务器禁言"));
+        assertEquals(2, calls.size());
+    }
+
+    @Test void boundServerAdministratorCanQueryAcrossGroupsWithoutBotAdminRole() throws Exception {
+        enableImmediateTasks();
+        UUID administrator = registerBoundAccount();
+        setField(QQAuthModule.class, module, "serverAdministrators", Set.of(administrator));
+        banService = proxy(BanService.class, (method, args) -> Optional.empty());
+        var request = moderationRequest("lookup", false, "lookup-message");
+        request.addProperty("sender_id", "qq");
+        var result = new QQAuthModeration(module).handle(request);
+        assertTrue(result.get("reply").getAsString().contains("玩家信息"));
+        assertTrue(result.get("reply").getAsString().contains("`Player`"));
+        assertFalse(result.get("reply").getAsString().contains(administrator.toString()));
+    }
+
+    @Test void moderationRejectsAmbiguousQqAndOfflineKickWithoutMutation() throws Exception {
+        enableImmediateTasks();
+        registerBoundAccount();
+        module.bindings.repository().bind(new Binding(UUID.randomUUID(), "Second", "qq", "group", 1), 2);
+        var request = moderationRequest("ban", true, "ambiguous");
+        request.addProperty("target_type", "qq");
+        request.addProperty("target", "qq");
+        var moderation = new QQAuthModeration(module);
+        assertTrue(moderation.handle(request).get("reply").getAsString().contains("多个账号"));
+        banService = proxy(BanService.class, (method, args) -> {
+            if (method.equals("punish")) fail("Offline kick must not create a punishment");
+            return Optional.empty();
+        });
+        assertTrue(moderation.handle(moderationRequest("kick", true, "offline")).get("reply").getAsString().contains("离线"));
+    }
+
+    @Test void mutePreflightRequiresAdministratorBeforeReturningBindings() throws Exception {
+        enableImmediateTasks();
+        UUID administrator = registerBoundAccount();
+        setField(QQAuthModule.class, module, "serverAdministrators", Set.of(administrator));
+        banService = proxy(BanService.class, (method, args) -> fail("Preflight called BanService." + method));
+        var moderation = new QQAuthModeration(module);
+        var request = mutePreflightRequest("mute", false, "preflight");
+        request.addProperty("role", "owner");
+        var forbidden = moderation.handle(request);
+        assertEquals("forbidden", forbidden.get("status").getAsString());
+        assertTrue(forbidden.get("reply").getAsString().contains("**"));
+        assertFalse(forbidden.has("data"));
+
+        request.addProperty("actor_admin", "true");
+        assertEquals("forbidden", moderation.handle(request).get("status").getAsString());
+
+        request.addProperty("actor_admin", false);
+        request.addProperty("sender_id", "qq");
+        assertEquals("authorized", moderation.handle(request).get("status").getAsString());
+        assertEquals(0, auditCalls);
+    }
+
+    @Test void mutePreflightReturnsAllMatchingAccountsAndDistinguishesUnboundFromMissing() throws Exception {
+        enableImmediateTasks();
+        registerBoundAccount();
+        assertTrue(module.bindings.repository().bind(new Binding(UUID.randomUUID(), "Second", "qq", "group", 1), 2));
+        assertEquals(AuthService.Result.SUCCESS,
+                module.auth.register(UUID.randomUUID(), "Unbound", "127.0.0.2", "valid-password"));
+        banService = proxy(BanService.class, (method, args) -> fail("Preflight called BanService." + method));
+        var moderation = new QQAuthModeration(module);
+        var request = mutePreflightRequest("mute", true, "preflight");
+        request.addProperty("target_type", "qq");
+        request.addProperty("target", "qq");
+        var match = moderation.handle(request);
+        assertEquals("authorized", match.get("status").getAsString());
+        var data = match.getAsJsonObject("data");
+        assertEquals(module.msg("group.server-name"), data.get("server_name").getAsString());
+        assertEquals(2_592_000_000L, data.get("duration_ms").getAsLong());
+        var players = data.getAsJsonArray("players");
+        assertEquals(2, players.size());
+        Set<String> names = new HashSet<>();
+        for (var element : players) {
+            var row = element.getAsJsonObject();
+            names.add(row.get("player").getAsString());
+            assertEquals("qq", row.get("qq").getAsString());
+            assertEquals("group", row.get("group").getAsString());
+        }
+        assertEquals(Set.of("Player", "Second"), names);
+
+        request.addProperty("target", "no-binding");
+        var missing = moderation.handle(request);
+        assertEquals("authorized", missing.get("status").getAsString());
+        assertTrue(missing.getAsJsonObject("data").getAsJsonArray("players").isEmpty());
+
+        request.addProperty("target_type", "name");
+        request.addProperty("target", "Unbound");
+        var unbound = moderation.handle(request);
+        assertEquals("authorized", unbound.get("status").getAsString());
+        var unboundPlayers = unbound.getAsJsonObject("data").getAsJsonArray("players");
+        assertEquals(1, unboundPlayers.size());
+        var row = unboundPlayers.get(0).getAsJsonObject();
+        assertEquals("Unbound", row.get("player").getAsString());
+        assertEquals("", row.get("qq").getAsString());
+        assertEquals("", row.get("group").getAsString());
+    }
+
+    @Test void mutePreflightValidatesScopeAndDurationAndRequiresAvailablePunishmentService() throws Exception {
+        enableImmediateTasks();
+        registerBoundAccount();
+        var moderation = new QQAuthModeration(module);
+        var request = mutePreflightRequest("mute", true, "preflight");
+        assertEquals("service_unavailable", moderation.handle(request).get("status").getAsString());
+
+        banService = proxy(BanService.class, (method, args) -> fail("Preflight called BanService." + method));
+        request.addProperty("mute_action", "ban");
+        assertEquals("invalid_request", moderation.handle(request).get("status").getAsString());
+        request.addProperty("mute_action", "mute");
+        for (String duration : List.of("", "0s", "10", "99999999999999999999y")) {
+            request.addProperty("duration", duration);
+            assertEquals("invalid_duration", moderation.handle(request).get("status").getAsString(), duration);
+        }
+        request.addProperty("duration", "perm");
+        var permanent = moderation.handle(request);
+        assertEquals("authorized", permanent.get("status").getAsString());
+        assertEquals(0, permanent.getAsJsonObject("data").get("duration_ms").getAsLong());
+
+        request.addProperty("mute_action", "unmute");
+        request.remove("duration");
+        var unmute = moderation.handle(request);
+        assertEquals("authorized", unmute.get("status").getAsString());
+        assertEquals(0, unmute.getAsJsonObject("data").get("duration_ms").getAsLong());
+    }
+
+    @Test void mutePreflightHasSeparateRateLimitAndDoesNotConsumeMutationRequestId() throws Exception {
+        enableImmediateTasks();
+        UUID target = registerBoundAccount();
+        var punishments = new ArrayList<Object[]>();
+        banService = proxy(BanService.class, (method, args) -> {
+            assertEquals("punish", method);
+            punishments.add(args);
+            return new BanService.Punishment(42, BanService.Type.MUTE, target, "Player", null,
+                    (String) args[4], (String) args[5], 100, 100 + (Long) args[6], true, null);
+        });
+        var moderation = new QQAuthModeration(module);
+        var preflight = mutePreflightRequest("mute", true, "same-message");
+        for (int attempt = 0; attempt < 10; attempt++)
+            assertEquals("authorized", moderation.handle(preflight).get("status").getAsString());
+        assertEquals("rate_limited", moderation.handle(preflight).get("status").getAsString());
+        assertTrue(punishments.isEmpty());
+        assertEquals(0, auditCalls);
+
+        var mutation = moderationRequest("mute", true, "same-message");
+        var result = moderation.handle(mutation);
+        assertEquals("42", result.getAsJsonObject("data").get("id").getAsString());
+        assertEquals(result, moderation.handle(mutation));
+        assertEquals(1, punishments.size());
+        assertEquals(target, punishments.getFirst()[1]);
+        assertEquals(1, auditCalls);
+        assertEquals("rate_limited", moderation.handle(preflight).get("status").getAsString());
+    }
+
+    @Test void durationSupportsRequestedUnitsAndRejectsOverflowOrPartialMatches() {
+        assertEquals(1_000L, QQAuthModeration.duration("1s"));
+        assertEquals(60_000L, QQAuthModeration.duration("1m"));
+        assertEquals(86_400_000L, QQAuthModeration.duration("1d"));
+        assertEquals(604_800_000L, QQAuthModeration.duration("1w"));
+        assertEquals(2_592_000_000L, QQAuthModeration.duration("1month"));
+        assertEquals(31_536_000_000L, QQAuthModeration.duration("1y"));
+        assertNull(QQAuthModeration.duration("perm"));
+        for (String invalid : List.of("0s", "-1m", "1mgarbage", "10", "99999999999999999999y", "9999999999999999y"))
+            assertThrows(IllegalArgumentException.class, () -> QQAuthModeration.duration(invalid));
+    }
+
+    @Test void adminNotificationsSurviveReopeningAndOnlyAcknowledgedIdsAreRemoved() throws Exception {
+        var outbox = new com.lunarboreal.qqauth.bridge.AdminOutbox(database);
+        outbox.initialize();
+        var data = new com.google.gson.JsonObject();
+        data.addProperty("player", "Player");
+        String first = outbox.publish("report_created", data);
+        String second = outbox.publish("report_closed", data);
+        var reopened = new com.lunarboreal.qqauth.bridge.AdminOutbox(database);
+        reopened.initialize();
+        assertEquals(2, reopened.pending().size());
+        reopened.acknowledge(List.of(first));
+        assertEquals(List.of(second), reopened.pending().stream().map(row -> row.get("id").getAsString()).toList());
+        reopened.acknowledge(List.of(first));
+        assertEquals(1, reopened.pending().size());
+        assertThrows(IllegalArgumentException.class, () -> reopened.acknowledge(List.of(second, "invalid")));
+        assertEquals(1, reopened.pending().size());
+    }
+
+    @Test void monitorKeepsMuteEventsAndBindingsWhilePunishmentStateIsUnavailable() throws Exception {
+        enableImmediateTasks();
+        module.bindings.repository().bind(new Binding(uuid, "Player", "qq", "group", 1), 1);
+        setField(QQAuthModule.class, module, "health", new ServerHealth(15_000));
+        var monitor = QQAuthModule.class.getDeclaredMethod("monitorRequest", com.google.gson.JsonObject.class);
+        monitor.setAccessible(true);
+        var request = new com.google.gson.JsonObject();
+
+        var outbox = new com.lunarboreal.qqauth.bridge.AdminOutbox(database);
+        outbox.initialize();
+        setField(QQAuthModule.class, module, "adminOutbox", outbox);
+        var event = new com.google.gson.JsonObject();
+        event.addProperty("action", "MUTE");
+        event.addProperty("id", "42");
+        event.addProperty("target", uuid.toString());
+        String eventId = outbox.publish("punishment", event);
+
+        var unavailable = com.google.gson.JsonParser.parseString((String) monitor.invoke(module, request)).getAsJsonObject();
+        assertFalse(unavailable.get("mute_state_available").getAsBoolean());
+        assertEquals(0, unavailable.getAsJsonArray("active_mutes").size());
+        assertEquals(eventId, unavailable.getAsJsonArray("events").get(0).getAsJsonObject().get("id").getAsString());
+
+        banService = proxy(BanService.class, (method, args) -> method.equals("activeMute") ? Optional.of(
+                new BanService.Punishment(42, BanService.Type.MUTE, uuid, "Player", null,
+                        "Spam", "Admin", 1, null, true, null)) : null);
+        var loaded = com.google.gson.JsonParser.parseString((String) monitor.invoke(module, request)).getAsJsonObject();
+        assertTrue(loaded.get("mute_state_available").getAsBoolean());
+        var data = loaded.getAsJsonArray("events").get(0).getAsJsonObject().getAsJsonObject("data");
+        var mute = loaded.getAsJsonArray("active_mutes").get(0).getAsJsonObject();
+        assertEquals("42", mute.get("id").getAsString());
+        assertEquals(mute.getAsJsonArray("bindings"), data.getAsJsonArray("bindings"));
+        assertEquals("qq", mute.getAsJsonArray("bindings").get(0).getAsJsonObject().get("qq").getAsString());
+        assertEquals("group", mute.getAsJsonArray("bindings").get(0).getAsJsonObject().get("group").getAsString());
+        assertFalse(data.has("target"));
+    }
+
+    private static com.google.gson.JsonObject moderationRequest(String action, boolean administrator, String id) {
+        var request = new com.google.gson.JsonObject();
+        request.addProperty("group_id", "another-group");
+        request.addProperty("sender_id", "moderator");
+        request.addProperty("platform_id", "bot");
+        request.addProperty("request_id", id);
+        request.addProperty("actor_admin", administrator);
+        request.addProperty("action", action);
+        request.addProperty("target_type", "name");
+        request.addProperty("target", "Player");
+        request.addProperty("duration", "1month");
+        request.addProperty("reason", "测试理由");
+        return request;
+    }
+
+    private static com.google.gson.JsonObject mutePreflightRequest(String action, boolean administrator, String id) {
+        var request = moderationRequest("resolve_mute", administrator, id);
+        request.addProperty("mute_action", action);
+        return request;
     }
 
     private PlayerLoginEvent checkedLogin() {
@@ -693,7 +969,10 @@ class OptionalVerificationTest {
             default -> null;
         }));
         var plugin = proxy(Plugin.class, (method, args) -> null);
-        var audit = proxy(AuditLog.class, (method, args) -> null);
+        var audit = proxy(AuditLog.class, (method, args) -> {
+            if (method.equals("log")) auditCalls++;
+            return null;
+        });
         var services = proxy(com.lunarboreal.api.service.ServiceRegistry.class, (method, args) ->
                 method.equals("get") ? Optional.ofNullable(args[0] == BanService.class ? banService : null) : null);
         LC.setInstance(proxy(LunarBorealAPI.class, (method, args) -> switch (method) {

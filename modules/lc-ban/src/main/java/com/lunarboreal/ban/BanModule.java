@@ -1,6 +1,7 @@
 package com.lunarboreal.ban;
 
 import com.lunarboreal.api.module.LcModule;
+import com.lunarboreal.api.service.AdminNotificationService;
 import com.lunarboreal.api.service.BanService;
 import com.lunarboreal.api.service.SoundService;
 import com.lunarboreal.api.service.BanService.Punishment;
@@ -36,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.logging.Level;
 
 /**
  * 封禁系统模块：提供 {@link BanService}。
@@ -65,9 +67,12 @@ public final class BanModule extends LcModule {
     public void onEnable() {
         loadRuntimeConfig();
         reloadSettings();
-        store = new PunishmentStore(this, api().database());
-        store.init();
-        provide(BanService.class, store.asService());
+        final PunishmentStore s = new PunishmentStore(this, api().database());
+        store = s;
+        s.init();
+        s.loadedFuture().thenRun(() -> onMain(() -> {
+            if (store == s && isEnabled()) provide(BanService.class, s.asService());
+        }));
 
         registerPermissions();
         BanCommands.registerAll(this);
@@ -78,7 +83,6 @@ public final class BanModule extends LcModule {
             registerListener(new BukkitChatListener(this));
         }
         // 每 30 秒清理过期处罚
-        final PunishmentStore s = store;
         runAsyncTimer(s::sweepExpired, 20L * 30, 20L * 30);
         // 多服共享数据库：定时增量同步其它服的新处罚 / 撤销
         long syncTicks = Math.max(5, config().getLong("multi-server.sync-seconds", 15)) * 20L;
@@ -466,6 +470,24 @@ public final class BanModule extends LcModule {
 
         if (type == Type.WARN && t.uuid() != null) checkWarnLadder(t, operator);
         return p;
+    }
+
+    void publishPunishment(Punishment punishment, String action, String operator, long createdAt) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", Long.toString(punishment.id()));
+        data.put("action", action);
+        data.put("player", punishment.targetName() == null ? "(IP)" : punishment.targetName());
+        data.put("target", punishment.target() == null ? "" : punishment.target().toString());
+        data.put("reason", punishment.reason() == null ? "" : punishment.reason());
+        data.put("operator", operator == null ? "API" : operator);
+        data.put("created_at", createdAt);
+        data.put("expires_at", punishment.expiresAt() == null ? 0L : punishment.expiresAt());
+        try {
+            api().services().get(AdminNotificationService.class)
+                    .ifPresent(notifications -> notifications.publish("punishment", data));
+        } catch (RuntimeException failure) {
+            logger().log(Level.WARNING, "无法排队发送处罚管理通知", failure);
+        }
     }
 
     private void checkWarnLadder(Target t, String operator) {

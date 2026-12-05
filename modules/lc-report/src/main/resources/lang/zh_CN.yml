@@ -14,6 +14,7 @@ category:
   other: "其他"
 submitted: "<prefix><green>举报已提交。"
 submitted-recording: "<prefix><green>举报已提交，正在录制回放。"
+closed-notice: "<prefix><green>你的举报已结案。<newline><white>被举报玩家：{player} · {category}<newline><white>处理结论：{conclusion}<newline><gray>处理管理员：{operator}"
 error:
   offline: "<prefix><yellow>找不到该在线玩家。"
   self: "<prefix><yellow>无法举报自己。"

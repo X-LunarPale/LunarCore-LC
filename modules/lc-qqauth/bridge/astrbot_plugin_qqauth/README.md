@@ -1,5 +1,8 @@
 # QQAuth for AstrBot
 
+Version 2.3.4 targets LunarCore LC 0.2.0 with the `resolve_mute` endpoint action. The bridge supports all-group administration,
+punishment/report notifications, QQ mute synchronization and editable Markdown templates.
+
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
 `/解除冻结`, one-use `/恢复 <8-digit code>` and server `/查询`.
 Recovery is supported in the original binding group; replies never echo the code.
@@ -28,7 +31,7 @@ This plugin connects QQ Official and OneBot/NapCat group messages in AstrBot to 
 2. Install this public repository from AstrBot's plugin page using its [GitHub URL](https://github.com/X-LunarPale/astrbot_plugin_qqauth), or place this repository at `data/plugins/astrbot_plugin_qqauth/` and restart AstrBot. For a ZIP upload, keep `astrbot_plugin_qqauth/` as the top-level directory.
 3. In AstrBot's plugin settings, set `group_id` to the same group ID and `qqauth_token` to the module's token. The token field is hidden in AstrBot settings.
 4. If both programs run directly on the same machine, leave `qqauth_url` at `http://127.0.0.1:12312/qqauth/group`. If AstrBot runs in Docker or on another host, `127.0.0.1` points to AstrBot itself: use the game server's reachable address and configure QQAuth's `integration.astrbot.bind-address` accordingly. Keep the endpoint on a trusted network or use HTTPS.
-5. Send `/验证 000000` in the configured QQ group. The server should respond that the code is invalid. Then test a real code displayed when joining Minecraft. Other groups and ordinary chat are ignored.
+5. Send `/验证 000000` in the configured QQ group. The server should respond that the code is invalid. Then test a real code displayed when joining Minecraft. Verification/account actions stay in the original group; public `/查询` and authorized moderation commands work in all connected groups.
 
 The bridge port defaults to `12312` and is separate from the Web panel, game and RCON ports. Forward or open that port when connecting from another host. A URL pointing to the Web or RCON port cannot reach this bridge.
 
@@ -45,6 +48,59 @@ Keep QQAuth in `astrbot` mode when AstrBot uses OneBot/NapCat. QQAuth's `onebot`
 | `timeout_seconds` | Request timeout; default 5 seconds |
 | `tls_ca_file` | Optional CA file for a trusted HTTPS certificate |
 | `error_reply` | Group reply when the server cannot be reached; set to empty to stay silent |
+| `moderation_enabled` | Enable all-group admin lookup/mute/ban/kick/unmute/unban commands |
+| `group_mute_sync_enabled` | Mirror only game MUTE/UNMUTE to QQ groups |
+| `identity_routes` | JSON object mapping the original binding group to its original bot platform ID |
+| `known_group_sessions` | Optional JSON array of confirmed `platform:GroupMessage:group` sessions |
+| `template_*` | Markdown templates for commands, lookup, server status, punishment, reports, alarms and errors |
+
+## Group Administration
+
+Commands: `cx <@mention or player>`, `/mute <target> <duration> [reason]`,
+`/ban <target> <duration> [reason]`, `/kick <target> [reason]`,
+`/unmute <target> [reason]`, `/unban <target> [reason]`. Chinese aliases are
+`禁言/封禁/踢出/解除禁言/解封`. Raw durations (`s/m/d/w/month/y`) are parsed by the game server.
+Mentions use typed `At.qq` components, never display text pretending to be a QQ identity.
+
+Bot administrators, genuine adapter-supplied group owners/admins, or game-server
+administrators may act; the game server makes the final authorization decision.
+Stable platform/group/message/action request IDs prevent duplicate game punishments.
+The endpoint is `POST /qqauth/moderation`, sharing the existing token and port.
+
+For `/mute` and `/unmute`, the game server authorizes and resolves the target first.
+The bridge then applies the restriction in the receiving QQ group before syncing a
+uniquely bound game account. A real `@` of an unbound member affects only that group.
+Player names require a known identity route to the current bot. The platform determines
+whether a target can be muted. The issuing group receives a Markdown receipt with the
+group action and game sync results. Successful punishments are reported to the
+configured management group.
+
+With `group_mute_sync_enabled` and a bridge token, game `/mute` and `/unmute`
+sync to a bound player's QQ identity even when management alerts are disabled.
+
+Set `player_mute_notice_session` to the player group's `platform_id:GroupMessage:group_id`
+to announce game-origin mutes and unmutes there. Edit `template_player_mute_notice` in
+the Markdown template editor. The public fields are the server, player, action, time,
+and mute status.
+
+Monitor polling consumes punishment/report events and sends `ack_ids` only after
+the configured destinations receive their notifications and required QQ synchronization finishes.
+Explicit unsupported/permission failures are reported accurately; transient failures retry.
+Retries never call the game punishment endpoint. Delivered IDs and mute leases persist
+in `data/plugin_data/astrbot_plugin_qqauth/group-sync.json` without tokens.
+
+Only MUTE/UNMUTE affect QQ restrictions; bans, kicks and warnings are notifications.
+OneBot checks the bot's group role and calls `set_group_ban`. QQ Official reuses its authenticated
+client to call `/v2/groups/{group}/restrict_chat_setting`. The restriction response determines
+the result of the command.
+Openids only route within the original bot application/platform ID. Configure
+`identity_routes` and optionally `known_group_sessions`; received real group events
+also add known groups. No unsupported group enumeration or cross-app mapping is assumed.
+
+Native mute windows are limited to 30 days and renewed near expiry for longer/permanent
+game or group-only mutes. Automatic unmute requires a matching game punishment and
+the same expiry as the plugin's saved restriction. A direct group unmute uses the
+current group administrator's command and retains penalties for other bound accounts.
 
 AstrBot's logs give short connection hints without printing tokens or verification codes: HTTP 401 means mismatched token; 404 usually means a wrong path or port; refused connections usually mean QQAuth is not running or the host/port is wrong; timeouts suggest port forwarding, firewall or network issues. The game server logs its actual listening address. On a request failure, players only receive the configured `error_reply`.
 
@@ -60,14 +116,16 @@ These tests use a local HTTP server, not a real QQ group. Real QQ messages and t
 
 Copyright (c) 2026 QQAuth contributors. See [LICENSE](LICENSE).
 
-## Configuration View (2.2.2)
+## Configuration View (2.3.0)
 
 On AstrBot builds supporting plugin views, open **QQAuth 桥接配置** from the plugin's
 details or **Extensions**. The view uses the existing Dashboard login and plugin
 view authorization; it does not open another port.
 
 The page edits the bridge URL, original verification group, all command aliases,
-error reply, Markdown switch, management session and monitoring thresholds.
+error reply, identity routes, management session and monitoring thresholds.
+The template editor selects message types, previews Markdown safely without executing
+HTML, validates allowed fields and restores defaults.
 The token is write-only: leaving its replacement field empty preserves the current
 value. Management and verification groups are separate settings. Changing the alert
 target preserves the verification group and existing account bindings.
@@ -80,10 +138,21 @@ old performance metrics. **Send test alert** uses the saved management session a
 the existing plugin `_send_alert()` path, even when monitoring is disabled.
 QQ Official groups must still allow proactive bot messages.
 
-`reply_markdown` defaults to `true` for replies and alerts when supported by the
-message object. Older message objects retain their existing sending behavior.
+All replies and notifications require Markdown. The legacy `reply_markdown` field
+is retained for config compatibility and cannot disable it. QQ Official sends
+`msg_type: 2` directly through its authenticated client, retaining reply `msg_id/msg_seq`
+and native proactive routing rules. A real returned message ID is required for success;
+permission failures are recorded, with no silent plain-text fallback. OneBot retains
+its adapter's existing rendering.
 
-The host-injected `window.AstrBotPluginView` SDK calls three authenticated APIs under
+Templates allow `{content}`, `{server_name}`, `{player}`, `{action}`, `{reason}`,
+`{operator}`, `{created_at}`, `{expires_at}`, `{duration}`, `{status}`, `{sync_status}`,
+`{report_id}`, `{reporter}`, `{target}`, `{description}`, `{resolution}`.
+Only trusted game-formatted `{content}` remains Markdown; other values are escaped.
+Expressions, attribute access and format directives are rejected. Report case numbers
+display their first eight characters.
+
+The host-injected `window.AstrBotPluginView` SDK calls authenticated APIs under
 `/api/v1/plugins/extensions/astrbot_plugin_qqauth/`:
 
 | Method and Endpoint | Purpose |
@@ -91,6 +160,7 @@ The host-injected `window.AstrBotPluginView` SDK calls three authenticated APIs 
 | `GET status` | Current configuration without the token, plus monitoring state |
 | `POST settings` | Validate and persist existing settings; omitted or empty tokens are preserved |
 | `POST test-alert` | Send a fixed test notification using the saved management session |
+| `GET templates` | Template types, supported fields and preview examples |
 
 From the LunarCore-LC repository root:
 

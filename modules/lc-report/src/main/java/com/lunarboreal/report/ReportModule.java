@@ -2,6 +2,7 @@ package com.lunarboreal.report;
 
 import com.lunarboreal.api.command.LcCommand;
 import com.lunarboreal.api.module.LcModule;
+import com.lunarboreal.api.service.AdminNotificationService;
 import com.lunarboreal.report.PlayerReport.ReplayStatus;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -11,6 +12,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
@@ -24,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 public final class ReportModule extends LcModule implements Listener {
@@ -33,6 +36,7 @@ public final class ReportModule extends LcModule implements Listener {
     private final Set<UUID> pendingReplays = ConcurrentHashMap.newKeySet();
     private volatile boolean active;
     private ReportStore store;
+    private ReportNotifications notifications;
     private ReportMenu menu;
     private Path replayDirectory;
     private boolean recordingEnabled;
@@ -46,10 +50,12 @@ public final class ReportModule extends LcModule implements Listener {
         Path data = dataFolder().toPath().toAbsolutePath().normalize();
         replayDirectory = data.resolve("replays");
         store = new ReportStore(data.resolve("reports"), logger());
+        notifications = new ReportNotifications(store);
         menu = new ReportMenu(this);
         active = true;
         store.load().whenComplete((ignored, failure) -> {
             if (failure != null) logger().log(Level.SEVERE, "无法加载举报记录", failure);
+            else onMain(() -> Bukkit.getOnlinePlayers().forEach(this::notifyReporter));
         });
         registerListener(this);
         registerListener(menu);
@@ -71,6 +77,9 @@ public final class ReportModule extends LcModule implements Listener {
             }
         }.description("举报在线玩家").usage("/report [玩家]").playerOnly(true));
         new ReportWeb(this).register();
+        runTaskTimer(() -> {
+            if (ready()) Bukkit.getOnlinePlayers().forEach(this::notifyReporter);
+        }, 100, 100);
     }
 
     @Override
@@ -138,8 +147,57 @@ public final class ReportModule extends LcModule implements Listener {
         store.submit(report).whenComplete((result, failure) -> {
             if (failure != null || result != ReportStore.Submission.SAVED) pendingReplays.remove(report.id());
             if (failure != null) logger().log(Level.WARNING, "无法保存玩家举报", failure);
+            else if (result == ReportStore.Submission.SAVED) publish("report_created", Map.of(
+                    "report_id", report.id().toString(), "reporter", report.reporterName(),
+                    "player", report.targetName(), "category", report.category().name(),
+                    "created_at", report.createdAt()));
             onMain(() -> submitted(report, result, failure));
         });
+    }
+
+    CompletableFuture<ReportStore.CloseResult> closeReport(UUID id, String operator, String conclusion) {
+        return store.closeReport(id, operator, conclusion, System.currentTimeMillis()).thenApply(result -> {
+            if (result.status() == ReportStore.CloseStatus.CLOSED) {
+                PlayerReport report = result.report();
+                publish("report_closed", Map.of("report_id", report.id().toString(),
+                        "reporter", report.reporterName(), "player", report.targetName(),
+                        "category", report.category().name(), "conclusion", report.conclusion(),
+                        "operator", report.closedBy(), "closed_at", report.closedAt()));
+                audit(operator, "close", report.id() + " conclusion=" + report.conclusion());
+                onMain(() -> {
+                    Player reporter = Bukkit.getPlayer(report.reporterId());
+                    if (reporter != null && reporter.isOnline()) notifyReporter(reporter);
+                });
+            }
+            return result;
+        });
+    }
+
+    private void publish(String type, Map<String, Object> data) {
+        try {
+            api().services().get(AdminNotificationService.class).ifPresent(service -> service.publish(type, data));
+        } catch (RuntimeException failure) {
+            logger().log(Level.WARNING, "无法排队发送举报管理通知", failure);
+        }
+    }
+
+    private void notifyReporter(Player player) {
+        if (!ready() || !player.isOnline()) return;
+        notifications.deliver(player.getUniqueId(), report -> msg(player, "closed-notice",
+                "player", report.targetName(), "category", raw(report.category().messageKey()),
+                "conclusion", report.conclusion(), "operator", report.closedBy()))
+                .whenComplete((ignored, failure) -> {
+                    if (failure != null && active)
+                        logger().log(Level.WARNING, "无法保存举报结案通知状态", failure);
+                });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        runTaskLater(() -> {
+            if (active && player.isOnline()) notifyReporter(player);
+        }, 40);
     }
 
     private void submitted(PlayerReport report, ReportStore.Submission result, Throwable failure) {

@@ -1,6 +1,11 @@
 package com.lunarboreal.qqauth;
 
 import com.lunarboreal.api.module.LcModule;
+import com.lunarboreal.api.service.AdminNotificationService;
+import com.lunarboreal.api.service.BanService;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.lunarboreal.qqauth.auth.*;
 import com.lunarboreal.qqauth.binding.*;
 import com.lunarboreal.qqauth.bridge.*;
@@ -32,6 +37,11 @@ public final class QQAuthModule extends LcModule {
     volatile BindingService bindings;
     volatile AccountSafety safety;
     private volatile ServerHealth health;
+    private volatile AdminOutbox adminOutbox;
+    private volatile QQAuthModeration moderation;
+    private volatile Set<UUID> serverAdministrators = Set.of();
+    Set<UUID> serverAdministrators() { return serverAdministrators; }
+    boolean admitModeration(String key) { return admitGroup("moderation:" + key); }
     private volatile DailyBindingReminders reminders;
     volatile boolean ready;
     volatile boolean active;
@@ -97,12 +107,23 @@ public final class QQAuthModule extends LcModule {
                         Duration.ofSeconds(config().getLong("safety.recovery-ttl-seconds", 300)),
                         config().getInt("safety.recovery-max-attempts", 5));
                 nextSafety.initialize();
+                AdminOutbox nextOutbox = new AdminOutbox(api().database());
+                nextOutbox.initialize();
                 synchronized (this) {
                     if (!active || current != epoch) return;
                     auth = nextAuth;
                     bindings = nextBindings;
                     safety = nextSafety;
                     reminders = nextReminders;
+                    adminOutbox = nextOutbox;
+                    moderation = new QQAuthModeration(this);
+                    api().services().register(AdminNotificationService.class, (type, data) -> {
+                        // Publishers include main-thread commands; persistence uses the database executor.
+                        JsonObject payload = new Gson().toJsonTree(data).getAsJsonObject();
+                        api().database().async(database -> nextOutbox.publish(type, payload)).whenComplete((id, failure) -> {
+                            if (failure != null) logger().log(java.util.logging.Level.SEVERE, "管理组通知无法保存", failure);
+                        });
+                    }, this);
                     startTransport();
                     ready = true;
                 }
@@ -191,6 +212,11 @@ public final class QQAuthModule extends LcModule {
                 Bukkit.getMaxPlayers(), tps, mspt, Bukkit.getVersion(), Bukkit.getWorlds().stream()
                 .map(world -> new ServerHealth.WorldState(world.getName(), world.getUID().toString(),
                         world.getEnvironment().name(), world.getPlayers().size())).toList()));
+        Set<UUID> administrators = new HashSet<>();
+        Bukkit.getOperators().forEach(player -> administrators.add(player.getUniqueId()));
+        Bukkit.getOnlinePlayers().stream().filter(player -> player.hasPermission("qqauth.admin"))
+                .forEach(player -> administrators.add(player.getUniqueId()));
+        serverAdministrators = Set.copyOf(administrators);
     }
 
     ZoneId reminderZone() {
@@ -252,7 +278,7 @@ public final class QQAuthModule extends LcModule {
             var server = new AstrBotHttpServer(logger(), new AstrBotSettings(
                     config().getString("integration.astrbot.bind-address", "127.0.0.1"),
                     config().getInt("integration.astrbot.port", 12312), config().getString("integration.astrbot.token")), this::groupMessage,
-                    () -> health.snapshot().toString());
+                    this::monitorRequest, this::moderationRequest);
             server.start(); transport = server;
         } else if (mode.equals("onebot")) {
             var client = new OneBotClient(logger(), new OneBotSettings(URI.create(config().getString("integration.onebot.endpoint")),
@@ -263,12 +289,90 @@ public final class QQAuthModule extends LcModule {
             logger().warning("尚未配置 integration.group-id，群验证将被拒绝。设置正确群 ID 后重新加载模块。");
     }
 
+    private String moderationRequest(JsonObject payload) {
+        if (!active || !ready || moderation == null) return QQAuthModeration.reply("⚠ **服务器正在加载**\n请稍后重试。").toString();
+        try {
+            return work(() -> moderation.handle(payload)).toString();
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (Exception failure) {
+            logger().log(java.util.logging.Level.WARNING, "群管理操作未完成", failure);
+            return QQAuthModeration.reply("⚠ **操作未完成**\n请查询玩家状态后再重试。").toString();
+        }
+    }
+
+    private String monitorRequest(JsonObject request) {
+        JsonObject snapshot = health.snapshot();
+        if (!ready || adminOutbox == null) {
+            snapshot.add("events", new JsonArray());
+            snapshot.add("active_mutes", new JsonArray());
+            return snapshot.toString();
+        }
+        try {
+            if (request.has("ack_ids")) {
+                if (!request.get("ack_ids").isJsonArray()) throw new IllegalArgumentException("Invalid acknowledgments");
+                List<String> ids = new ArrayList<>();
+                for (var id : request.getAsJsonArray("ack_ids")) {
+                    if (!id.isJsonPrimitive() || !id.getAsJsonPrimitive().isString())
+                        throw new IllegalArgumentException("Invalid acknowledgment");
+                    ids.add(id.getAsString());
+                }
+                adminOutbox.acknowledge(ids);
+            }
+            List<Binding> allBindings = bindings.repository().all();
+            JsonArray events = new JsonArray();
+            for (JsonObject event : adminOutbox.pending()) {
+                JsonObject data = event.getAsJsonObject("data");
+                data.addProperty("server_name", msg("group.server-name"));
+                JsonArray routes = new JsonArray();
+                String target = data.has("target") && !data.get("target").isJsonNull() ? data.get("target").getAsString() : "";
+                for (Binding binding : allBindings) if (binding.uuid().toString().equals(target)) routes.add(bindingRoute(binding));
+                data.remove("target");
+                data.add("bindings", routes);
+                events.add(event);
+            }
+            snapshot.add("events", events);
+            JsonArray activeMutes = new JsonArray();
+            var bans = api().services().get(BanService.class);
+            if (bans.isPresent()) {
+                Set<UUID> seen = new HashSet<>();
+                for (Binding binding : allBindings) if (seen.add(binding.uuid())) {
+                    var mute = bans.get().activeMute(binding.uuid()).filter(punishment -> !punishment.isExpired());
+                    if (mute.isEmpty()) continue;
+                    JsonObject item = new JsonObject();
+                    item.addProperty("id", Long.toString(mute.get().id()));
+                    item.addProperty("player", binding.playerName());
+                    item.addProperty("expires_at", mute.get().expiresAt() == null ? 0 : mute.get().expiresAt());
+                    JsonArray routes = new JsonArray();
+                    for (Binding route : allBindings) if (route.uuid().equals(binding.uuid())) routes.add(bindingRoute(route));
+                    item.add("bindings", routes);
+                    activeMutes.add(item);
+                }
+            }
+            snapshot.add("active_mutes", activeMutes);
+            snapshot.addProperty("mute_state_available", bans.isPresent());
+            return snapshot.toString();
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Cannot read admin notifications", failure);
+        }
+    }
+
+    private static JsonObject bindingRoute(Binding binding) {
+        JsonObject route = new JsonObject();
+        route.addProperty("qq", binding.qq());
+        route.addProperty("group", binding.group());
+        return route;
+    }
+
     GroupResult groupMessage(String group, String sender, String message) {
         if (!active || !ready) return GroupResult.reply(msg("group.not-ready"));
-        String expected = config().getString("integration.group-id", "");
-        if (expected.isBlank() || expected.contains("REPLACE_") || (!expected.equals("*") && !expected.equals(group))) return GroupResult.ignored();
         String[] args = message.strip().split("\\s+");
         String command = args[0].replaceFirst("^/", "");
+        String expected = config().getString("integration.group-id", "");
+        if (!command.equals("查询") && (expected.isBlank() || expected.contains("REPLACE_")
+                || (!expected.equals("*") && !expected.equals(group)))) return GroupResult.ignored();
         if (!Set.of("验证", "解绑", "改密", "账号状态", "紧急冻结", "解除冻结", "恢复", "查询").contains(command)) return GroupResult.ignored();
         if (!admitGroup(group + ":" + sender + ":" + command)) return GroupResult.reply(msg("group.rate-limited"));
         if (Set.of("账号状态", "紧急冻结", "解除冻结", "查询").contains(command)) {
