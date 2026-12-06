@@ -9,6 +9,8 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 
+import static com.lunarboreal.qqauth.bridge.GroupReply.template;
+
 /** Main-thread samples are immutable; HTTP readers never wait for a server tick. */
 public final class ServerHealth {
     public record WorldState(String name, String uuid, String environment, int players) {}
@@ -62,14 +64,34 @@ public final class ServerHealth {
     }
 
     public String describe() {
+        return details().fallback();
+    }
+
+    public GroupReply.Template groupReply(String serverName) {
+        var details = details();
+        return template("status_server", GroupReply.heading(serverName, "服务器状态") + details.fallback(),
+                "server_name", serverName, "details", details);
+    }
+
+    private GroupReply.Template details() {
         Sample value = sample;
         if (value == null || clock.millis() - value.at() > staleMillis)
-            return "📋 **状态**：⚠ 暂不可用\n主线程心跳尚未更新，请稍后查询。";
-        return "📋 **状态**：🟢 在线\n👥 **玩家**：" + value.online() + " / " + value.maximum()
-                + "\n⚡ **TPS**：" + number(value.tps()) + "\n⏱ **MSPT**：" + number(value.mspt()) + (finite(value.mspt()) ? " ms" : "")
-                + "\n🕒 **运行时长**：" + GroupReply.duration(clock.millis() - startedAt)
-                + "\n⚙ **版本**：" + (value.version().isBlank() ? "暂不可用" : GroupReply.code(value.version()));
+            return template("status_server_stale", "📋 **状态**：⚠ 暂不可用\n主线程心跳尚未更新，请稍后查询。");
+        var tps = finite(value.tps()) ? template("status_server_tps_value", number(value.tps()), "value", number(value.tps()))
+                : unavailable();
+        var mspt = finite(value.mspt()) ? template("status_server_mspt_value", number(value.mspt()) + " ms", "value", number(value.mspt()))
+                : unavailable();
+        var uptime = GroupReply.durationTemplate(clock.millis() - startedAt);
+        var version = value.version().isBlank() ? unavailable()
+                : template("status_server_version_value", GroupReply.code(value.version()), "version", value.version());
+        return template("status_server_online", "📋 **状态**：🟢 在线\n👥 **玩家**：" + value.online() + " / " + value.maximum()
+                + "\n⚡ **TPS**：" + tps.fallback() + "\n⏱ **MSPT**：" + mspt.fallback()
+                + "\n🕒 **运行时长**：" + uptime.fallback() + "\n⚙ **版本**：" + version.fallback(),
+                "online", value.online(), "maximum", value.maximum(), "tps", tps, "mspt", mspt,
+                "uptime", uptime, "version", version);
     }
+
+    private static GroupReply.Template unavailable() { return template("status_value_unavailable", "暂不可用"); }
     private static boolean finite(Double value) { return value != null && Double.isFinite(value); }
-    private static String number(Double value) { return finite(value) ? String.format(Locale.ROOT, "%.2f", value) : "暂不可用"; }
+    private static String number(Double value) { return String.format(Locale.ROOT, "%.2f", value); }
 }

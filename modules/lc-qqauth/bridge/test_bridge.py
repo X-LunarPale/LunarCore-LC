@@ -889,6 +889,8 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(bridge.TEMPLATES), {item["id"] for item in data["types"]})
         for item in data["types"]:
             self.assertEqual(item["default"], bridge.CONFIG_SCHEMA["template_" + item["id"]]["default"])
+            bridge.validate_template(item["default"], item["fields"])
+        self.assertGreaterEqual(len({item["group"] for item in data["types"]}), 5)
         for changes in ({"template_command": "{bad}"}, {"identity_routes": "[]"},
                         {"known_group_sessions": '["bot:FriendMessage:x"]'},
                         {"player_mute_notice_session": "bot:FriendMessage:players"},
@@ -897,6 +899,47 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
                 bridge.validate_settings({}, changes)
         result = bridge.validate_settings({}, {"reply_markdown": False})
         self.assertTrue(result["reply_markdown"])
+
+    async def test_saved_status_templates_supply_official_qq_markdown(self):
+        bot = self.platform("qq_official")
+        config = SavedConfig()
+        plugin = self.plugin(config, {"bot": bot})
+        plugin.config = config
+        web.request.payload = {"template_status_server": "**{server_name}**\n{details}",
+                               "template_status_server_stale": "⏳ **数据准备中**"}
+        saved = await plugin.web_settings()
+        self.assertEqual(200, saved.status_code)
+        plugin._post_json = lambda _: {
+            "ok": True, "handled": True, "reply": "游戏服兼容文案",
+            "message_key": "status_server",
+            "message_args": {"server_name": "*测试服*", "details": {
+                "message_key": "status_server_stale", "message_args": {}}}}
+        sent = []
+
+        async def send(platform, method, path, payload=None):
+            self.assertIs(bot, platform)
+            self.assertEqual("POST", method)
+            self.assertEqual("/v2/groups/other/messages", path)
+            sent.append(payload)
+            return {"id": "test-accepted"}
+
+        plugin._official_request = send
+        event = self.event("/查询")
+        self.assertEqual([], [value async for value in plugin.on_group_message(event)])
+        self.assertEqual(2, sent[0]["msg_type"])
+        self.assertEqual("**\\*测试服\\***\n⏳ **数据准备中**", sent[0]["markdown"]["content"])
+
+    def test_bridge_message_repeats_nested_templates_and_keeps_legacy_fallback(self):
+        plugin = self.plugin({"template_status_duration_second": "**{amount} 秒**"})
+        duration = {"message_key": "status_duration", "message_args": {
+            "units": {"items": [
+                {"message_key": "status_duration_minute", "message_args": {"amount": "3"}},
+                {"message_key": "status_duration_second", "message_args": {"amount": "2"}},
+            ], "join": " "}}}
+        self.assertEqual("3 分钟 **2 秒**", plugin._bridge_reply(duration))
+        self.assertEqual("旧版回复", plugin._bridge_reply({"reply": "旧版回复"}))
+        self.assertEqual("兼容回复", plugin._bridge_reply({"reply": "兼容回复",
+            "message_key": "future_message", "message_args": {}}))
 
     def test_real_report_payload_mapping_and_short_case_number(self):
         identity = "12345678-1234-4321-abcd-123456789abc"

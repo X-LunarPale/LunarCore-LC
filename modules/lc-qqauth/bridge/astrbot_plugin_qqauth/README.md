@@ -1,7 +1,7 @@
 # QQAuth for AstrBot
 
-Version 2.3.5 targets LunarCore LC 0.2.0 with group ban and warning support. The bridge supports all-group administration,
-punishment/report notifications, QQ mute synchronization and editable Markdown templates.
+Version 2.3.6 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
+The bridge supports all-group administration, punishment and report notifications, and QQ mute synchronization.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
 `/解除冻结`, one-use `/恢复 <8-digit code>` and server `/查询`.
@@ -128,8 +128,12 @@ view authorization; it does not open another port.
 
 The page edits the bridge URL, original verification group, all command aliases,
 error reply, identity routes, management session and monitoring thresholds.
-The template editor selects message types, previews Markdown safely without executing
-HTML, validates allowed fields and restores defaults.
+Search **消息模板** to edit individual Markdown messages, including validation failures,
+permissions, player and server status, punishment and report notices, and monitoring alerts.
+The editor previews the result, lists the available placeholders, and can restore the
+default for each message. The same defaults are available as `template_*` entries in
+AstrBot's plugin settings. Responses from older game modules use their supplied Markdown
+in the general command or status format.
 The token is write-only: leaving its replacement field empty preserves the current
 value. Management and verification groups are separate settings. Changing the alert
 target preserves the verification group and existing account bindings.

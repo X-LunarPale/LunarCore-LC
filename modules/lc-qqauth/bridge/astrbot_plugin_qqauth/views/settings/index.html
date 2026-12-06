@@ -55,13 +55,13 @@
           <section aria-labelledby="templates-title">
             <h2 id="templates-title">消息模板</h2>
             <div class="template-toolbar">
-              <label>消息类型<select id="template-type" aria-label="消息类型"></select></label>
-              <button type="button" id="template-reset" title="恢复当前模板默认内容" aria-label="恢复当前模板默认内容">↺</button>
-              <span class="state">Markdown</span>
+              <label class="template-search">搜索模板<input id="template-search" type="search" maxlength="120" autocomplete="off" placeholder="名称、标识或默认内容" aria-controls="template-type"></label>
+              <label>消息类型<select id="template-type" aria-describedby="template-results"></select></label>
+              <button type="button" id="template-reset" title="恢复当前模板默认内容" aria-label="恢复当前模板默认内容" disabled>↺</button>
             </div>
-            <div id="template-storage" hidden></div>
+            <p id="template-results" class="template-results" role="status"></p>
             <div class="template-grid">
-              <label>消息内容<textarea id="template-editor" rows="12" maxlength="8192" spellcheck="false"></textarea></label>
+              <label>Markdown 内容<textarea id="template-editor" rows="12" maxlength="8192" spellcheck="false" aria-describedby="template-error"></textarea></label>
               <div class="preview-panel"><span>实时预览</span><div id="template-preview" class="template-preview" aria-live="polite"></div></div>
             </div>
             <p id="template-error" class="template-error" role="status"></p>

@@ -46,10 +46,9 @@ input:not([type="checkbox"]), textarea, select {
 }
 textarea { resize: vertical; }
 .commands { margin-top: 14px; }
-.template-toolbar { display: flex; align-items: end; gap: 12px; margin-bottom: 16px; }
-.template-toolbar label { flex: 1; max-width: 300px; }
-.template-toolbar .state { align-self: center; margin-top: 24px; }
-.template-toolbar button { width: 40px; padding: 6px; font-size: 21px; }
+.template-toolbar { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 380px) 40px; align-items: end; gap: 12px; }
+.template-toolbar button { height: 40px; padding: 6px; font-size: 21px; line-height: 1; }
+.template-results { min-height: 19px; margin: 6px 0 14px; color: var(--muted); font-size: 12px; }
 .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 #template-editor { min-height: 284px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 .preview-panel { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -84,7 +83,9 @@ button:disabled { opacity: .5; cursor: default; }
   .form-grid { grid-template-columns: minmax(0, 1fr); gap: 17px; }
   .template-grid { grid-template-columns: minmax(0, 1fr); gap: 17px; }
   .template-preview { min-height: 180px; }
-  .template-toolbar { gap: 8px; }
+  .template-toolbar { grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; }
+  .template-search { grid-column: 1 / -1; }
+  .template-toolbar button, #template-type { min-height: 44px; }
   .actions .muted { width: 100%; margin-left: 0; }
   input:not([type="checkbox"]), textarea, select { font-size: 16px; }
   button { min-height: 44px; }

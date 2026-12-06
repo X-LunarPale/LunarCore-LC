@@ -1,6 +1,7 @@
 package com.lunarboreal.qqauth;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
+import com.google.gson.JsonParser;
 import com.lunarboreal.api.LC;
 import com.lunarboreal.api.LunarBorealAPI;
 import com.lunarboreal.api.audit.AuditLog;
@@ -10,8 +11,9 @@ import com.lunarboreal.api.service.BanService;
 import com.lunarboreal.qqauth.auth.AuthService;
 import com.lunarboreal.qqauth.auth.SqlAccountRepository;
 import com.lunarboreal.qqauth.binding.*;
-import com.lunarboreal.qqauth.safety.AccountSafety;
+import com.lunarboreal.qqauth.bridge.GroupProtocol;
 import com.lunarboreal.qqauth.bridge.ServerHealth;
+import com.lunarboreal.qqauth.safety.AccountSafety;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -529,8 +531,11 @@ class OptionalVerificationTest {
         assertTrue(match.find());
         String code = match.group(1);
         assertTrue(module.groupMessage("group", "stranger", "/恢复 " + code).reply().contains("没有绑定"));
-        var restored = module.groupMessage("group", "qq", "/恢复 " + code).reply();
-        assertTrue(restored.contains("恢复验证完成"));
+        var restored = GroupProtocol.reply(module.groupMessage("group", "qq", "/恢复 " + code));
+        var restoredJson = JsonParser.parseString(restored).getAsJsonObject();
+        assertTrue(restoredJson.get("reply").getAsString().contains("恢复验证完成"));
+        assertEquals("auth_recovery_success", restoredJson.get("message_key").getAsString());
+        assertTrue(restoredJson.getAsJsonObject("message_args").isEmpty());
         assertFalse(restored.contains(code));
         assertFalse(module.safetyBlocked(uuid, "Player"));
         assertFalse(module.authenticated(player));
@@ -582,7 +587,8 @@ class OptionalVerificationTest {
         module.safety.freeze(binding, "QQ:qq");
         setField(QQAuthModule.class, module, "health", new ServerHealth(15_000));
 
-        String status = module.groupMessage("group", "qq", "/账号状态").reply();
+        var result = module.groupMessage("group", "qq", "/账号状态");
+        String status = result.reply();
 
         assertTrue(status.contains("📋 **状态**：🔒 已冻结 · ⛔ 已封禁"));
         assertTrue(status.contains("🔐 管理员锁定"));
@@ -593,6 +599,21 @@ class OptionalVerificationTest {
         assertFalse(status.contains("\n封禁："));
         assertFalse(status.contains("\n冻结："));
         assertFalse(status.contains("[详情](https://example.com)"));
+
+        String payload = GroupProtocol.reply(result);
+        var json = JsonParser.parseString(payload).getAsJsonObject();
+        assertEquals("status_account", json.get("message_key").getAsString());
+        var row = json.getAsJsonObject("message_args").getAsJsonObject("accounts")
+                .getAsJsonArray("items").get(0).getAsJsonObject();
+        assertEquals("status_account_row", row.get("message_key").getAsString());
+        var args = row.getAsJsonObject("message_args");
+        assertEquals("Player", args.get("player").getAsString());
+        var ban = args.getAsJsonObject("states").getAsJsonArray("items").get(1).getAsJsonObject();
+        assertEquals("status_account_banned", ban.get("message_key").getAsString());
+        assertEquals("*违规* [详情](https://example.com) # 提示", ban.getAsJsonObject("message_args").get("reason").getAsString());
+        assertEquals("status_permanent", ban.getAsJsonObject("message_args").getAsJsonObject("remaining")
+                .get("message_key").getAsString());
+        assertFalse(payload.contains(uuid.toString()));
     }
 
     @Test void accountStatusRetainsTimedBanAndRecoveryPendingDetails() throws Exception {
@@ -628,7 +649,8 @@ class OptionalVerificationTest {
                 List.of(new ServerHealth.WorldState("extreme_world", "private-world-uuid", "NORMAL", 1))));
         setField(QQAuthModule.class, module, "health", health);
 
-        String status = module.groupMessage("group", "qq", "/查询").reply();
+        var result = module.groupMessage("group", "qq", "/查询");
+        String status = result.reply();
 
         assertTrue(status.startsWith("🌙 **Test\\_Server \\[联动\\]**\n\n**服务器状态**"));
         assertTrue(status.contains("👥 **玩家**：1 / 20"));
@@ -638,6 +660,18 @@ class OptionalVerificationTest {
         assertFalse(status.contains("已加载"));
         assertTrue(status.contains("⚙ **版本**：`Paper 26.3`"));
         assertFalse(status.contains("private-world-uuid"));
+
+        String payload = GroupProtocol.reply(result);
+        var json = JsonParser.parseString(payload).getAsJsonObject();
+        assertEquals("status_server", json.get("message_key").getAsString());
+        var args = json.getAsJsonObject("message_args");
+        assertEquals("Test_Server [联动]", args.get("server_name").getAsString());
+        var details = args.getAsJsonObject("details");
+        assertEquals("status_server_online", details.get("message_key").getAsString());
+        var metrics = details.getAsJsonObject("message_args");
+        assertEquals("19.50", metrics.getAsJsonObject("tps").getAsJsonObject("message_args").get("value").getAsString());
+        assertEquals("status_duration", metrics.getAsJsonObject("uptime").get("message_key").getAsString());
+        assertFalse(payload.contains("private-world-uuid"));
     }
 
     private void useBanService(BanService.Punishment punishment) {
@@ -692,6 +726,13 @@ class OptionalVerificationTest {
         assertTrue(result.get("reply").getAsString().contains("玩家信息"));
         assertTrue(result.get("reply").getAsString().contains("`Player`"));
         assertFalse(result.get("reply").getAsString().contains(administrator.toString()));
+        assertEquals("mod_lookup", result.get("message_key").getAsString());
+        var row = result.getAsJsonObject("message_args").getAsJsonObject("players")
+                .getAsJsonArray("items").get(0).getAsJsonObject();
+        assertEquals("mod_lookup_row", row.get("message_key").getAsString());
+        assertEquals("Player", row.getAsJsonObject("message_args").get("player").getAsString());
+        assertEquals("Player", result.getAsJsonObject("data").get("player").getAsString());
+        assertFalse(result.toString().contains(administrator.toString()));
     }
 
     @Test void moderationRejectsAmbiguousQqAndOfflineKickWithoutMutation() throws Exception {

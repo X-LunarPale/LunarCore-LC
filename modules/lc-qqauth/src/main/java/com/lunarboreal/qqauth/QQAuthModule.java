@@ -21,6 +21,8 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
 
+import static com.lunarboreal.qqauth.bridge.GroupReply.template;
+
 /** Owns lifecycle, bounded authentication workers and both QQ transports. */
 public final class QQAuthModule extends LcModule {
     private volatile Messages messages = new Messages();
@@ -290,14 +292,15 @@ public final class QQAuthModule extends LcModule {
     }
 
     private String moderationRequest(JsonObject payload) {
-        if (!active || !ready || moderation == null) return QQAuthModeration.reply("⚠ **服务器正在加载**\n请稍后重试。").toString();
+        if (!active || !ready || moderation == null)
+            return QQAuthModeration.reply(template("mod_not_ready", "⚠ **服务器正在加载**\n请稍后重试。")).toString();
         try {
             return work(() -> moderation.handle(payload)).toString();
         } catch (IllegalArgumentException invalid) {
             throw invalid;
         } catch (Exception failure) {
             logger().log(java.util.logging.Level.WARNING, "群管理操作未完成", failure);
-            return QQAuthModeration.reply("⚠ **操作未完成**\n请查询玩家状态后再重试。").toString();
+            return QQAuthModeration.reply(template("mod_failed", "⚠ **操作未完成**\n请查询玩家状态后再重试。")).toString();
         }
     }
 
@@ -367,24 +370,26 @@ public final class QQAuthModule extends LcModule {
     }
 
     GroupResult groupMessage(String group, String sender, String message) {
-        if (!active || !ready) return GroupResult.reply(msg("group.not-ready"));
+        if (!active || !ready) return GroupResult.reply(template("auth_not_ready", msg("group.not-ready")));
         String[] args = message.strip().split("\\s+");
         String command = args[0].replaceFirst("^/", "");
         String expected = config().getString("integration.group-id", "");
         if (!command.equals("查询") && (expected.isBlank() || expected.contains("REPLACE_")
                 || (!expected.equals("*") && !expected.equals(group)))) return GroupResult.ignored();
         if (!Set.of("验证", "解绑", "改密", "账号状态", "紧急冻结", "解除冻结", "恢复", "查询").contains(command)) return GroupResult.ignored();
-        if (!admitGroup(group + ":" + sender + ":" + command)) return GroupResult.reply(msg("group.rate-limited"));
+        if (!admitGroup(group + ":" + sender + ":" + command))
+            return GroupResult.reply(template("auth_rate_limited", msg("group.rate-limited")));
         if (Set.of("账号状态", "紧急冻结", "解除冻结", "查询").contains(command)) {
-            if (args.length != 1) return GroupResult.reply("格式：/" + command);
+            if (args.length != 1) return GroupResult.reply(template("auth_simple_usage", "格式：/" + command, "command", command));
             try { return safetyCommand(group, sender, command); }
             catch (Exception ex) {
                 logger().warning("账号状态操作未完成：" + ex.getClass().getSimpleName());
-                return GroupResult.reply(msg("group.unavailable"));
+                return groupUnavailable();
             }
         }
         if (command.equals("恢复")) {
-            if (args.length != 2 || !args[1].matches("[0-9]{8}")) return GroupResult.reply("格式：/恢复 <8位验证码>；请使用绑定 QQ 在原验证群提交。");
+            if (args.length != 2 || !args[1].matches("[0-9]{8}"))
+                return GroupResult.reply(template("auth_recovery_usage", "格式：/恢复 <8位验证码>；请使用绑定 QQ 在原验证群提交。"));
             try {
                 var owned = bindings.repository().findAllByQq(group, sender);
                 var result = safety.recover(group, sender, args[1]);
@@ -393,14 +398,15 @@ public final class QQAuthModule extends LcModule {
                     audit("QQ:" + sender, "qq-recover", String.join(",", owned.stream().map(Binding::playerName).toList()));
                 }
                 return GroupResult.reply(switch (result) {
-                    case SUCCESS -> "账号恢复验证完成，请重新连接游戏并使用密码登录。";
-                    case NOT_BOUND -> "当前 QQ 在此群没有绑定游戏账号。";
-                    case TOO_MANY_ATTEMPTS -> "恢复码错误次数已达上限，请等待当前验证码过期，再连接游戏获取新码。";
-                    case INVALID_CODE -> "恢复码无效或已过期，请连接游戏获取验证码，并使用绑定 QQ 在原验证群提交。";
+                    case SUCCESS -> template("auth_recovery_success", "账号恢复验证完成，请重新连接游戏并使用密码登录。");
+                    case NOT_BOUND -> noGroupBinding();
+                    case TOO_MANY_ATTEMPTS -> template("auth_recovery_limit", "恢复码错误次数已达上限，请等待当前验证码过期，再连接游戏获取新码。");
+                    case INVALID_CODE -> template("auth_recovery_invalid", "恢复码无效或已过期，请连接游戏获取验证码，并使用绑定 QQ 在原验证群提交。");
                 });
-            } catch (Exception ex) { return GroupResult.reply(msg("group.unavailable")); }
+            } catch (Exception ex) { return groupUnavailable(); }
         }
-        if (args.length != 2 || !args[1].matches("[0-9]{6,8}")) return GroupResult.reply(msg("group.usage", "command", command));
+        if (args.length != 2 || !args[1].matches("[0-9]{6,8}"))
+            return GroupResult.reply(template("auth_code_usage", msg("group.usage", "command", command), "command", command));
         try {
             BindingService.Result result = switch (command) {
                 case "验证" -> bindings.redeemBind(args[1], group, sender);
@@ -423,45 +429,66 @@ public final class QQAuthModule extends LcModule {
                 if (command.equals("解绑")) bound.remove(result.binding().uuid());
                 if (!command.equals("验证")) kick(result.binding().uuid(), msg("kick.qq-completed"));
                 audit("QQ:" + sender, "qq-" + command, result.binding().playerName());
-                return GroupResult.reply(msg(command.equals("验证") && !bindingRequired() && result.previousUuid() == null
-                        ? "group.bind-success" : "group.success", "command", command, "player", result.binding().playerName()));
+                boolean continuePlaying = command.equals("验证") && !bindingRequired() && result.previousUuid() == null;
+                String fallback = msg(continuePlaying ? "group.bind-success" : "group.success",
+                        "command", command, "player", result.binding().playerName());
+                return GroupResult.reply(template(continuePlaying ? "auth_bind_success" : "auth_code_success", fallback,
+                        "command", command, "player", result.binding().playerName()));
             }
-            return GroupResult.reply(msg("group.failed", "status", bindingStatus(result.status())));
+            String bindingStatus = bindingStatus(result.status());
+            var reason = template("auth_binding_reason_" + result.status().name().toLowerCase(Locale.ROOT), bindingStatus);
+            return GroupResult.reply(template("auth_binding_failed", msg("group.failed", "status", bindingStatus),
+                    "status", reason));
         } catch (Exception ex) {
             logger().log(java.util.logging.Level.WARNING, "QQ 验证处理失败", ex);
-            return GroupResult.reply(msg("group.unavailable"));
+            return groupUnavailable();
         }
+    }
+
+    private GroupResult groupUnavailable() {
+        return GroupResult.reply(template("auth_unavailable", msg("group.unavailable")));
+    }
+
+    private static GroupReply.Template noGroupBinding() {
+        return template("auth_no_binding", "当前 QQ 在此群没有绑定游戏账号。");
     }
 
     private GroupResult safetyCommand(String group, String sender, String command) throws Exception {
         String serverName = msg("group.server-name");
-        if (command.equals("查询")) return GroupResult.reply(GroupReply.heading(serverName, "服务器状态") + health.describe());
+        if (command.equals("查询")) return GroupResult.reply(health.groupReply(serverName));
         var owned = bindings.repository().findAllByQq(group, sender);
-        if (owned.isEmpty()) return GroupResult.reply("当前 QQ 在此群没有绑定游戏账号。");
+        if (owned.isEmpty()) return GroupResult.reply(noGroupBinding());
         if (command.equals("账号状态")) {
             boolean fresh = health.snapshot().get("available").getAsBoolean();
-            List<String> rows = new ArrayList<>();
+            List<GroupReply.Template> rows = new ArrayList<>();
             for (Binding binding : owned.stream().limit(20).toList()) {
                 Player player = connections.get(binding.uuid());
-                String online = !fresh ? "⚠ 在线状态暂不可用" : player == null ? "⚪ 离线"
-                        : authenticated(player) ? "🟢 在线 · 已登录" : "🟡 在线 · 等待登录";
                 var state = safety.entry(binding.uuid(), binding.playerName()).orElse(null);
                 var account = auth.account(binding.playerName());
-                var bans = api().services().get(com.lunarboreal.api.service.BanService.class);
-                List<String> statuses = new ArrayList<>();
-                if (state != null) statuses.add(state.state() == AccountSafety.State.FROZEN ? "🔒 已冻结" : "🔑 等待恢复验证");
+                var bans = api().services().get(BanService.class);
+                List<GroupReply.Template> statuses = new ArrayList<>();
+                if (state != null) statuses.add(state.state() == AccountSafety.State.FROZEN
+                        ? template("status_frozen", "🔒 已冻结") : template("status_awaiting_recovery", "🔑 等待恢复验证"));
                 if (bans.isPresent()) {
                     var ban = bans.get().activeBan(binding.uuid()).filter(value -> !value.isExpired());
-                    ban.ifPresent(value -> statuses.add("⛔ 已封禁（原因：" + GroupReply.escape(Messages.plain(value.reason()))
-                            + "，剩余：" + (value.expiresAt() == null ? "永久"
-                            : GroupReply.duration(value.expiresAt() - System.currentTimeMillis())) + "）"));
-                } else statuses.add("⚠ 封禁状态暂不可用");
-                if (account.isEmpty()) statuses.add("📝 尚未注册");
-                else if (account.get().locked()) statuses.add("🔐 管理员锁定");
-                statuses.add(online);
-                rows.add("👤 **账号**：" + GroupReply.code(binding.playerName()) + "\n📋 **状态**：" + String.join(" · ", statuses));
+                    ban.ifPresent(value -> {
+                        String reason = Messages.plain(value.reason());
+                        var remaining = value.expiresAt() == null ? GroupReply.permanent()
+                                : GroupReply.durationTemplate(value.expiresAt() - System.currentTimeMillis());
+                        statuses.add(template("status_account_banned", "⛔ 已封禁（原因：" + GroupReply.escape(reason)
+                                + "，剩余：" + remaining.fallback() + "）", "reason", reason, "remaining", remaining));
+                    });
+                } else statuses.add(template("status_ban_unavailable", "⚠ 封禁状态暂不可用"));
+                if (account.isEmpty()) statuses.add(template("status_unregistered", "📝 尚未注册"));
+                else if (account.get().locked()) statuses.add(template("status_admin_locked", "🔐 管理员锁定"));
+                statuses.add(GroupReply.online(fresh, player != null, fresh && player != null && authenticated(player)));
+                var states = GroupReply.join(" · ", statuses);
+                rows.add(template("status_account_row", "👤 **账号**：" + GroupReply.code(binding.playerName())
+                        + "\n📋 **状态**：" + states.fallback(), "player", binding.playerName(), "states", states));
             }
-            return GroupResult.reply(GroupReply.heading(serverName, "账号状态") + String.join("\n\n", rows));
+            var accounts = GroupReply.join("\n\n", rows);
+            return GroupResult.reply(template("status_account", GroupReply.heading(serverName, "账号状态") + accounts.fallback(),
+                    "server_name", serverName, "accounts", accounts));
         }
         int changed = 0;
         for (Binding binding : owned) {
@@ -482,9 +509,11 @@ public final class QQAuthModule extends LcModule {
                     }
             });
         }
-        if (changed == 0) return GroupResult.reply("当前绑定账号没有冻结记录。");
-        return GroupResult.reply(command.equals("紧急冻结") ? "已紧急冻结 " + changed + " 个绑定账号并撤销登录，账号无法重新加入。"
-                : "已提交 " + changed + " 个账号的恢复申请。请连接游戏获取恢复码，再使用绑定 QQ 在原验证群发送 /恢复 <验证码>；验证完成前仍无法进入。");
+        if (changed == 0) return GroupResult.reply(template("auth_freeze_missing", "当前绑定账号没有冻结记录。"));
+        return GroupResult.reply(command.equals("紧急冻结")
+                ? template("auth_frozen", "已紧急冻结 " + changed + " 个绑定账号并撤销登录，账号无法重新加入。", "count", changed)
+                : template("auth_unfreezing", "已提交 " + changed + " 个账号的恢复申请。请连接游戏获取恢复码，再使用绑定 QQ 在原验证群发送 /恢复 <验证码>；验证完成前仍无法进入。",
+                        "count", changed));
     }
 
     private void revokeAuthentication(UUID uuid) {

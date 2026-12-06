@@ -41,6 +41,7 @@ public final class GroupProtocol {
     public static String reply(GroupResult result) {
         JsonObject object = new JsonObject();
         object.addProperty("ok", true); object.addProperty("handled", result.handled()); object.addProperty("reply", result.reply());
+        if (result.template() != null) result.template().writeTo(object);
         return object.toString();
     }
     public static String oneBotReply(String group, String reply) {

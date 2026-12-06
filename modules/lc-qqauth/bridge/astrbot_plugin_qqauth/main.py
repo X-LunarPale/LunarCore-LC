@@ -30,10 +30,9 @@ COMMANDS = (("bind_prefix", "验证"), ("unbind_prefix", "解绑"),
             ("emergency_freeze_prefix", "紧急冻结"), ("unfreeze_prefix", "解除冻结"),
             ("recovery_prefix", "恢复"), ("server_status_prefix", "查询"))
 DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
-DEFAULT_ERROR_REPLY = "QQ 验证服务暂不可用，请稍后重试。"
 DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.5"
+VERSION = "2.3.6"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
@@ -45,40 +44,36 @@ MODERATION_COMMANDS = (
     ("unmute_prefix", "unmute", "/解除禁言", ("解除禁言", "unmute")),
     ("unban_prefix", "unban", "/解封", ("解封", "unban")),
 )
-ACTION_LABELS = {"MUTE": "禁言", "BAN": "封禁", "KICK": "踢出", "UNMUTE": "解除禁言",
-                 "UNBAN": "解封", "WARN": "警告", "UNWARN": "撤销警告"}
+PUNISHMENT_ACTIONS = {"MUTE", "BAN", "KICK", "UNMUTE", "UNBAN", "WARN", "UNWARN"}
 TEMPLATE_FIELDS = ("content", "server_name", "player", "action", "reason", "operator",
                    "created_at", "expires_at", "duration", "status", "sync_status",
                    "report_id", "reporter", "target", "description", "resolution")
 PLAYER_NOTICE_FIELDS = ("server_name", "player", "action", "created_at", "status")
 WARNING_FIELDS = ("server_name", "player", "reason", "warning_count")
-TEMPLATES = {
-    "command": ("命令回复", "{content}"),
-    "lookup": ("玩家查询", "{content}"),
-    "server_status": ("服务器查询", "{content}"),
-    "punishment": ("处罚通知", "🌙 **{server_name}**\n\n**处罚通知 · {action}**\n"
-                   "👤 **玩家**：{player}\n📋 **原因**：{reason}\n🛠 **操作者**：{operator}\n"
-                   "🕒 **时间**：{created_at}\n⏳ **到期**：{expires_at}\n🔗 **群同步**：{sync_status}"),
-    "player_mute_notice": ("玩家交流群禁言公告", "🌙 **{server_name}**\n\n**游戏处罚 · {action}**\n"
-                           "👤 **玩家**：{player}\n🕒 **时间**：{created_at}\n📋 **状态**：{status}"),
-    "warning": ("群警告", "🌙 **{server_name}**\n\n**警告 · {player}**\n"
-                "📝 **原因**：{reason}\n📋 **已警告**：{warning_count} 次"),
-    "report_created": ("举报提交", "🌙 **{server_name}**\n\n**新举报 #{report_id}**\n"
-                       "👤 **举报人**：{reporter}\n🎯 **对象**：{target}\n"
-                       "📋 **内容**：{description}\n🕒 **时间**：{created_at}"),
-    "report_closed": ("举报处理", "🌙 **{server_name}**\n\n**举报已处理 #{report_id}**\n"
-                      "📋 **结果**：{resolution}\n🛠 **处理人**：{operator}\n🕒 **时间**：{created_at}"),
-    "alarm": ("运行告警", "🌙 **{server_name}**\n\n**运行通知**\n{content}"),
-    "error": ("错误回复", "{content}"),
-}
+CONFIG_SCHEMA = json.loads((Path(__file__).parent / "_conf_schema.json").read_text(encoding="utf-8"))
+DEFAULT_ERROR_REPLY = CONFIG_SCHEMA["error_reply"]["default"]
+TEMPLATES = {key.removeprefix("template_"): spec for key, spec in CONFIG_SCHEMA.items()
+             if key.startswith("template_")}
 TEMPLATE_SAMPLE = {"content": "**账号状态**\n👤 **账号**：`Player_Name`\n📋 **状态**：🟢 在线 · 已登录",
                    "server_name": "LunaAzure · 琉月·冰澜", "player": "Player_Name",
                    "action": "禁言", "reason": "违反群聊规则", "operator": "管理员",
                    "created_at": "2026-12-04 12:00:00", "expires_at": "2026-12-04 13:00:00",
                    "duration": "1 小时", "status": "已处理", "sync_status": "已同步", "warning_count": "2",
                    "report_id": "42", "reporter": "Reporter", "target": "Player_Name",
-                   "description": "聊天刷屏", "resolution": "已核实并处理"}
-CONFIG_SCHEMA = json.loads((Path(__file__).parent / "_conf_schema.json").read_text(encoding="utf-8"))
+                   "description": "聊天刷屏", "resolution": "已核实并处理",
+                   "command": "/验证", "time": "2026-12-04 12:00:00",
+                   "last_normal": "2026-12-04 11:59:00", "elapsed_seconds": "60",
+                   "metrics": "TPS：14.2，MSPT：85.0", "conditions": "TPS 持续偏低",
+                   "tps": "19.9", "mspt": "33.4", "group_status": "已禁言", "game_status": "已禁言",
+                   "other_line": "\n🔗 **其他群**：已同步", "reason_line": "\n📝 **原因**：违反群聊规则",
+                   "error_detail": "机器人无群管理权限", "group_reminder": "已在绑定群 @ 玩家",
+                   "event_type": "服务器通知", "details": "📋 **状态**：🟢 在线\n👥 **玩家**：3 / 30",
+                   "accounts": "👤 **账号**：Player_Name\n📋 **状态**：🟢 在线 · 已登录",
+                   "states": "🟢 在线 · 已登录", "online": "3", "maximum": "30", "uptime": "2 小时",
+                   "version": "26.3", "amount": "2", "count": "2", "value": "19.9",
+                   "units": "2 小时 3 分钟", "remaining": "1 天", "qq": "示例 QQ",
+                   "players": "Player_Name、Builder_02", "duration_line": "\n⏱ **时长**：1 小时",
+                   "warning_line": "\n📋 **累计警告**：2 次"}
 NUMERIC_SETTINGS = {
     "monitor_interval_seconds": (1, 60), "monitor_min_tps": (0, 20),
     "monitor_max_mspt": (1, 60000), "monitor_sustain_seconds": (1, 3600),
@@ -129,8 +124,8 @@ def validate_settings(current, changes):
         if not alias or len(alias) > 64 or "/" in alias or any(ch.isspace() for ch in alias) or alias in aliases:
             raise ValueError("管理命令须为不重复的完整名称")
         aliases.append(alias)
-    for kind, (_, default) in TEMPLATES.items():
-        validate_template(candidate.get("template_" + kind, default), template_fields(kind))
+    for kind, spec in TEMPLATES.items():
+        validate_template(candidate.get("template_" + kind, spec["default"]), template_fields(kind))
     identity_routes(candidate.get("identity_routes", "{}"))
     known_group_sessions(candidate.get("known_group_sessions", "[]"))
     candidate["reply_markdown"] = True
@@ -150,7 +145,7 @@ def template_fields(kind):
         return PLAYER_NOTICE_FIELDS
     if kind == "warning":
         return WARNING_FIELDS
-    return TEMPLATE_FIELDS
+    return TEMPLATES[kind].get("fields", TEMPLATE_FIELDS)
 
 
 def validate_template(template, fields=TEMPLATE_FIELDS):
@@ -190,16 +185,49 @@ def known_group_sessions(value):
     return result
 
 
+class RenderedMarkdown(str):
+    """A trusted fragment already rendered from a configured template."""
+
+
 def render_template(config, kind, data):
-    template = str(config.get("template_" + kind, TEMPLATES[kind][1]))
+    default = TEMPLATES[kind]["default"]
+    template = str(config.get("template_" + kind, default))
     fields = template_fields(kind)
-    validate_template(template, fields)
-    values = {field: markdown_text(data.get(field, "")) for field in fields}
-    values["server_name"] = markdown_text(data.get("server_name") or DEFAULT_SERVER_NAME)
-    # content is the game's already formatted reply; other dynamic fields remain literal.
+    try:
+        validate_template(template, fields)
+    except ValueError:
+        # AstrBot's native settings editor can bypass the bridge form's validation.
+        template = default
+    values = {}
+    for field in fields:
+        value = data.get(field, "")
+        if field == "server_name" and not value:
+            value = DEFAULT_SERVER_NAME
+        values[field] = value if isinstance(value, RenderedMarkdown) else markdown_text(value)
+    # Existing outer templates also accept a formatted reply from older game modules.
     if "content" in values:
         values["content"] = str(data.get("content", ""))
-    return template.format_map(values)
+    return RenderedMarkdown(template.format_map(values))
+
+
+def render_bridge_message(config, message):
+    kind = message.get("message_key")
+    args = message.get("message_args")
+    if not isinstance(kind, str) or kind not in TEMPLATES or not isinstance(args, dict):
+        raise ValueError("Unknown QQAuth message template")
+
+    def render_arg(value):
+        if isinstance(value, dict):
+            if isinstance(value.get("items"), list):
+                separator = value.get("join", "\n\n")
+                if separator not in ("\n", "\n\n", "", " ", " · ", "、", "；", "，"):
+                    raise ValueError("Invalid QQAuth message separator")
+                return RenderedMarkdown(separator.join(render_arg(item) for item in value["items"]))
+            return render_bridge_message(config, value)
+        # Bridge arguments are plain text, even for the legacy `content` field.
+        return RenderedMarkdown(markdown_text(value if value is not None else ""))
+
+    return render_template(config, kind, {key: render_arg(args[key]) for key in template_fields(kind) if key in args})
 
 
 def platform_id(event):
@@ -240,20 +268,20 @@ def moderation_command(event, config):
     if action is None:
         return None
     if len(parts) < 2:
-        timing = " <时长>" if action == "mute" else " [时长]" if action == "ban" else ""
-        raise ValueError("格式：" + parts[0] + " <@QQ 或玩家名>" + timing + " [原因]")
+        usage = {"mute": "moderation_usage_mute", "ban": "moderation_usage_ban"}.get(action, "moderation_usage")
+        raise ValueError(render_template(config, usage, {"command": parts[0]}))
     target_type = "qq" if isinstance(parts[1], At) else "name"
     target = str(parts[1].qq or "") if target_type == "qq" else parts[1]
     if target_type == "name" and not re.fullmatch(r"[A-Za-z0-9_]{3,16}", target):
-        raise ValueError("请使用真实 @ 提及，或 3–16 位字母、数字、下划线组成的游戏名。")
+        raise ValueError(render_template(config, "moderation_invalid_target", {}))
     if (not target or target in ("all", "qq_official") or len(target) > 128
             or any(isinstance(part, At) for part in parts[2:])):
-        raise ValueError("每条命令只能指定一位玩家。")
+        raise ValueError(render_template(config, "moderation_multiple_targets", {}))
     duration = ""
     rest = parts[2:]
     if action == "mute":
         if not rest:
-            raise ValueError("请填写时长，例如 30m、1d、1month；时长由服务器校验。")
+            raise ValueError(render_template(config, "moderation_missing_duration", {}))
         duration, rest = rest[0], rest[1:]
     elif action == "ban" and rest:
         first = rest[0].lower()
@@ -272,15 +300,14 @@ class SyncUnavailable(Exception):
         super().__init__(status)
 
 
-SYNC_LABELS = {"success": "已同步", "unsupported": "适配器或官方接口暂不支持",
-               "permission_denied": "机器人无群管理权限", "unmapped": "未找到原绑定机器人的群身份路由",
-               "target_rejected": "QQ 拒绝对该成员执行此操作",
-               "not_owned": "本插件无匹配的群禁言记录，保留当前状态",
-               "expired": "处罚已结束，无需更改群禁言",
-               "still_active": "群禁言由其他仍有效的游戏处罚维持",
-               "group_removed": "当前群已直接解除禁言",
-               "disabled": "群禁言同步已关闭", "failed": "同步失败，等待重试",
-               "external_change": "群禁言已由其他管理员更改，保留当前状态"}
+def local_template(config, kind, **fields):
+    return render_template(config, kind, fields)
+
+
+def sync_status_text(config, statuses):
+    if not statuses:
+        return local_template(config, "sync_not_required")
+    return RenderedMarkdown("；".join(local_template(config, "sync_" + status) for status in statuses))
 
 
 def epoch_seconds(value):
@@ -314,27 +341,31 @@ def longest_expiry(first, second):
     return max(first, second) if first and second else 0
 
 
-def notification_data(data):
+def notification_data(data, config=None):
+    config = {} if config is None else config
     result = dict(data)
     for key in ("created_at", "expires_at"):
         value = epoch_seconds(result.get(key))
-        result[key] = HealthAlarm._when(value) if value else ("永久" if key == "expires_at" else "暂不可用")
+        result[key] = (HealthAlarm._when(value, config) if value else local_template(
+            config, "label_permanent" if key == "expires_at" else "label_unavailable"))
     action = str(result.get("action", "")).upper()
-    result["action"] = ACTION_LABELS.get(action, action)
+    result["action"] = (local_template(config, "label_action_" + action.lower())
+                        if action in PUNISHMENT_ACTIONS else action)
     return result
 
 
-def event_template_data(event):
+def event_template_data(event, config=None):
+    config = {} if config is None else config
     raw = event.get("data") if isinstance(event.get("data"), dict) else {}
     values = {**raw, "created_at": raw.get("closed_at", raw.get("created_at", event.get("created_at")))}
     if event.get("type") in ("report_created", "report_closed"):
         values["report_id"] = str(raw.get("report_id", ""))[:8]
         values["target"] = raw.get("player", "")
-        values["description"] = {"CHEATING": "作弊", "HARASSMENT": "骚扰或辱骂",
-            "GRIEFING": "恶意破坏", "SCAM": "欺诈", "OTHER": "其他"}.get(
-                str(raw.get("category", "")), str(raw.get("category", "")))
+        category = str(raw.get("category", ""))
+        values["description"] = (local_template(config, "report_category_" + category.lower())
+                                 if category in ("CHEATING", "HARASSMENT", "GRIEFING", "SCAM", "OTHER") else category)
         values["resolution"] = raw.get("conclusion", "")
-    return notification_data(values)
+    return notification_data(values, config)
 
 
 def delivery_failure(error):
@@ -406,30 +437,28 @@ class HealthAlarm:
     def observe(self, snapshot, now):
         errors = []
         if snapshot is None:
-            errors.append("桥接不可达（服务器停止或网络异常）")
+            errors.append("alarm_unreachable")
         elif snapshot.get("available") is not True:
-            errors.append("服务器主线程心跳未更新")
+            errors.append("alarm_heartbeat")
         else:
-            for key, threshold, compare, label in [
-                ("tps", float(self.config.get("monitor_min_tps", 15)), lambda a, b: a < b, "TPS 持续偏低"),
-                ("mspt", float(self.config.get("monitor_max_mspt", 60)), lambda a, b: a > b, "MSPT 持续偏高"),
+            for key, threshold, compare, condition in [
+                ("tps", float(self.config.get("monitor_min_tps", 15)), lambda a, b: a < b, "alarm_low_tps"),
+                ("mspt", float(self.config.get("monitor_max_mspt", 60)), lambda a, b: a > b, "alarm_high_mspt"),
             ]:
                 value = snapshot.get(key)
                 if isinstance(value, (int, float)) and math.isfinite(value) and compare(value, threshold):
-                    errors.append(label)
+                    errors.append(condition)
         result = []
         instance = snapshot.get("instance_id") if snapshot else None
         if instance is not None:
             if self.instance is not None and instance != self.instance:
-                result.append("服务器进程已重启\n发现时间：" + self._when(now)
-                              + "\n上次正常：" + self._when(self.last_normal)
-                              + "\n" + self._metrics(snapshot))
+                result.append(local_template(self.config, "alarm_restarted", time=self._when(now, self.config),
+                    last_normal=self._when(self.last_normal, self.config), metrics=self._metrics(snapshot)))
             self.instance = instance
         if not errors:
             if self.alerted:
-                result.append("服务器状态已恢复\n恢复时间：" + self._when(now)
-                              + "\n异常持续：" + str(max(0, int(now - self.first))) + " 秒\n"
-                              + self._metrics(snapshot))
+                result.append(local_template(self.config, "alarm_recovered", time=self._when(now, self.config),
+                    elapsed_seconds=max(0, int(now - self.first)), metrics=self._metrics(snapshot)))
             self.first = None
             self.last_alert = None
             self.alerted = False
@@ -453,21 +482,30 @@ class HealthAlarm:
             self.alerted = True
             self.last_alert = now
             self.signature = signature
-            result.append("服务器异常：" + signature + "\n首次发现：" + self._when(self.first)
-                          + "\n已持续：" + str(max(0, int(now - self.first))) + " 秒"
-                          + "\n上次正常：" + self._when(self.last_normal) + "\n" + self._metrics(snapshot))
+            labels = RenderedMarkdown("；".join(local_template(self.config, condition) for condition in errors))
+            result.append(local_template(self.config, "alarm_incident", conditions=labels,
+                time=self._when(self.first, self.config), elapsed_seconds=max(0, int(now - self.first)),
+                last_normal=self._when(self.last_normal, self.config), metrics=self._metrics(snapshot)))
         return result
 
     @staticmethod
-    def _when(value):
-        return "暂不可用" if value is None else datetime.fromtimestamp(value, timezone.utc).astimezone().isoformat(timespec="seconds")
+    def _when(value, config=None):
+        if value is None:
+            return local_template({} if config is None else config, "label_unavailable")
+        return RenderedMarkdown(datetime.fromtimestamp(value, timezone.utc).astimezone().isoformat(timespec="seconds"))
 
-    @staticmethod
-    def _metrics(snapshot):
+    def _metrics(self, snapshot):
         if not snapshot or snapshot.get("available") is not True:
-            return "TPS/MSPT：暂不可用（未使用旧指标）"
-        return "TPS：" + str(snapshot.get("tps") if snapshot.get("tps") is not None else "暂不可用") + "，MSPT：" + str(
-            snapshot.get("mspt") if snapshot.get("mspt") is not None else "暂不可用")
+            return local_template(self.config, "alarm_metrics_unavailable")
+        metrics = {}
+        for key in ("tps", "mspt"):
+            value = snapshot.get(key)
+            if isinstance(value, (int, float)):
+                value = RenderedMarkdown(str(value))
+            elif value is None:
+                value = local_template(self.config, "label_unavailable")
+            metrics[key] = value
+        return local_template(self.config, "alarm_metrics", **metrics)
 
 
 class QQAuthBridge(Star):
@@ -616,8 +654,9 @@ class QQAuthBridge(Star):
         return json_response(self._public_status(), headers={"Cache-Control": "no-store"})
 
     async def web_templates(self):
-        return json_response({"types": [{"id": key, "label": label, "default": default, "fields": template_fields(key)}
-                                        for key, (label, default) in TEMPLATES.items()],
+        return json_response({"types": [{"id": key, "label": spec["description"], "default": spec["default"],
+                                         "fields": template_fields(key), "group": spec.get("group", "通用格式")}
+                                        for key, spec in TEMPLATES.items()],
                               "fields": list(TEMPLATE_FIELDS), "sample": TEMPLATE_SAMPLE},
                              headers={"Cache-Control": "no-store"})
 
@@ -654,8 +693,7 @@ class QQAuthBridge(Star):
             session = str(self.config.get("monitor_session", "")).strip()
             if not session:
                 return error_response("请先保存管理组会话", status_code=400)
-            text = ("QQAuth 测试告警\n发送时间：" + HealthAlarm._when(time.time())
-                    + "\n这是一条来自 QQAuth 管理页面的测试消息。")
+            text = local_template(self.config, "alarm_test", time=HealthAlarm._when(time.time(), self.config))
             try:
                 sent = await self._send_alert(render_template(self.config, "alarm", {"content": text}))
                 if sent is False:
@@ -846,7 +884,7 @@ class QQAuthBridge(Star):
                     return
                 if self._slots.locked():
                     async for result in self._respond(event, render_template(self.config, "error",
-                            {"content": "⏳ **管理操作繁忙**\n请稍后重试。"})):
+                            {"content": local_template(self.config, "moderation_busy")})):
                         yield result
                     return
                 message_getter = getattr(event, "get_message_id", None)
@@ -856,7 +894,7 @@ class QQAuthBridge(Star):
                 pid = platform_id(event)
                 if not message_id or not pid:
                     async for result in self._respond(event, render_template(self.config, "error",
-                            {"content": "适配器未提供稳定消息身份，管理操作未执行。"})):
+                            {"content": local_template(self.config, "moderation_missing_message_id")})):
                         yield result
                     return
                 request_id = hashlib.sha256((pid + "\0" + group_id + "\0" + message_id
@@ -877,11 +915,13 @@ class QQAuthBridge(Star):
                     silent = command["action"] in ("kick", "unban") and bool(data.get("id"))
                     if response.get("handled") is True and response.get("reply") and not silent and not self._closed:
                         kind = "lookup" if command["action"] == "lookup" else "command"
-                        text = response["reply"]
+                        text = self._bridge_reply(response)
                         if response.get("status") != "warned":
-                            text = render_template(self.config, kind, {**notification_data(data), "content": text})
-                        async for result in self._respond(event, text, response.get("warning_mention", "")):
-                            yield result
+                            text = render_template(self.config, kind,
+                                                   {**notification_data(data, self.config), "content": text})
+                        if text:
+                            async for result in self._respond(event, text, response.get("warning_mention", "")):
+                                yield result
                 except Exception as error:
                     logger.warning("QQAuth 管理桥接：" + failure_reason(error))
                     if isinstance(error, urllib.error.HTTPError):
@@ -917,8 +957,8 @@ class QQAuthBridge(Star):
                     yield result
             return
         if not self._closed and response.get("handled") is True:
-            reply = response.get("reply", "")
-            if isinstance(reply, str) and reply:
+            reply = self._bridge_reply(response)
+            if reply:
                 async for result in self._respond(event, render_template(self.config,
                         "server_status" if message == "/查询" else "command", {"content": reply})):
                     yield result
@@ -943,8 +983,10 @@ class QQAuthBridge(Star):
                 response = await asyncio.to_thread(self._post_json,
                     {"group_id": group, "sender_id": sender, "message": message})
             if not self._closed and response.get("handled") is True and response.get("reply"):
-                async for result in self._respond(event, render_template(self.config, "command", {"content": response["reply"]})):
-                    yield result
+                text = self._bridge_reply(response)
+                if text:
+                    async for result in self._respond(event, render_template(self.config, "command", {"content": text})):
+                        yield result
         except Exception as error:
             logger.warning("QQAuth 恢复桥接：" + failure_reason(error))
             if isinstance(error, urllib.error.HTTPError):
@@ -953,6 +995,15 @@ class QQAuthBridge(Star):
             if reply and not self._closed:
                 async for result in self._respond(event, render_template(self.config, "error", {"content": reply})):
                     yield result
+
+    def _bridge_reply(self, response):
+        fallback = response.get("reply")
+        if "message_key" in response:
+            try:
+                return render_bridge_message(self.config, response)
+            except (ValueError, TypeError, AttributeError):
+                logger.warning("QQAuth 桥接消息模板无法匹配，使用兼容文案")
+        return RenderedMarkdown(fallback) if isinstance(fallback, str) else ""
 
     def _post_json(self, payload):
         return self._request_json(payload, monitor=False)
@@ -977,8 +1028,9 @@ class QQAuthBridge(Star):
             if outcome == "unbound" and mentioned:
                 identity = f"{pid}:{group}:{mention}"
                 count = self._group_warning_counts.get(identity, 0) + 1
-                data = {**data, "player": "群成员", "warning_count": count,
-                        "reason": payload.get("reason") or "违反群聊规则"}
+                data = {**data, "player": local_template(self.config, "warning_unbound_player"),
+                        "warning_count": count,
+                        "reason": payload.get("reason") or local_template(self.config, "warning_default_reason")}
             elif outcome != "applied" or type(data.get("warning_count")) is not int:
                 return response
 
@@ -1001,28 +1053,34 @@ class QQAuthBridge(Star):
 
     async def _warn_bound_group(self, text, destinations, *, bound):
         if len(destinations) != 1:
-            status = "未找到可用的绑定群会话" if bound else "玩家尚未绑定 QQ"
-            return text + "\n💬 **群提醒**：" + status
-        bot, room, user = destinations[0]
-        try:
-            if await self._send_group_markdown(f"{bot}:GroupMessage:{room}", text, True, mention=user) is not False:
-                return text + "\n💬 **群提醒**：已在绑定群 @ 玩家"
-        except Exception as error:
-            logger.warning("QQAuth 绑定群警告通知未送达：" + type(error).__name__)
-        return text + "\n💬 **群提醒**：发送失败"
+            outcome = "warning_route_unmapped" if bound else "warning_route_unbound"
+        else:
+            bot, room, user = destinations[0]
+            outcome = "warning_route_failed"
+            try:
+                if await self._send_group_markdown(f"{bot}:GroupMessage:{room}", text, True, mention=user) is not False:
+                    outcome = "warning_route_delivered"
+            except Exception as error:
+                logger.warning("QQAuth 绑定群警告通知未送达：" + type(error).__name__)
+        return render_template(self.config, "warning_route_result",
+                               {"content": text, "group_reminder": local_template(self.config, outcome)})
 
     def _group_mute_reply(self, payload, data, group_status, game_status, other_status=""):
         action = payload["action"].upper()
-        target = data.get("player") or ("@群成员" if payload["target_type"] == "qq" else payload["target"])
-        title = markdown_text(data.get("server_name") or DEFAULT_SERVER_NAME)
-        reply = (f"🌙 **{title}**\n\n**群{ACTION_LABELS[action]}结果**\n"
-                 f"👤 **目标**：{markdown_text(target)}\n"
-                 f"💬 **当前群**：{group_status}\n🎮 **游戏服**：{game_status}")
+        target = data.get("player") or (local_template(self.config, "mute_mentioned_player")
+                                        if payload["target_type"] == "qq" else payload["target"])
+        other_line = reason_line = ""
         if other_status:
-            reply += "\n🔗 **其他群**：" + other_status
+            other_line = RenderedMarkdown("\n" + render_template(self.config, "mute_other_line", {
+                "sync_status": other_status}))
         reason = payload.get("reason")
         if reason:
-            reply += "\n📝 **原因**：" + markdown_text(reason)
+            reason_line = RenderedMarkdown("\n" + render_template(self.config, "mute_reason_line", {"reason": reason}))
+        reply = render_template(self.config, "mute_result", {
+            "server_name": data.get("server_name"), "player": target, "action": local_template(
+                self.config, "label_action_" + action.lower()),
+            "group_status": group_status, "game_status": game_status,
+            "other_line": other_line, "reason_line": reason_line})
         return {"ok": True, "handled": True, "reply": reply,
                 "data": {**data, "player": target, "action": action, "reason": reason or "",
                          "status": group_status, "sync_status": game_status}}
@@ -1063,8 +1121,10 @@ class QQAuthBridge(Star):
                        "player": "、".join(player["player"] for player in matches)}
             def reply(group_status, game_status, other_status=""):
                 return self._group_mute_reply(payload, summary, group_status, game_status, other_status)
+            def text(kind, **fields):
+                return local_template(self.config, "mute_" + kind, **fields)
             if not mentioned and len(matches) != 1:
-                return reply("未执行，请在当前群真实 @ 该成员", "未执行")
+                return reply(text("need_mention"), text("not_applied"))
 
             player = matches[0] if len(matches) == 1 else None
             active = []
@@ -1095,14 +1155,22 @@ class QQAuthBridge(Star):
             until = mute_window(desired, now) if not remove or keep else 0
 
             self._mute_revision += 1
-            self._remember_group_command(request_id, reply("操作结果暂未确认", "操作结果暂未确认"))
+            pending = text("pending")
+            self._remember_group_command(request_id, reply(pending, pending))
             try:
                 await self._apply_group_mute(pid, group, user, until, remove and not keep)
             except Exception as error:
                 status = error.status if isinstance(error, SyncUnavailable) else "failed"
+                if status == "failed":
+                    detail = text("native_failed")
+                elif "template_sync_" + status in CONFIG_SCHEMA:
+                    detail = sync_status_text(self.config, [status])
+                else:
+                    detail = text("native_unknown")
                 return self._remember_group_command(request_id, reply(
-                    "失败，" + SYNC_LABELS.get(status, "群操作失败").replace("，等待重试", ""), "未执行"))
-            current_status = "其他有效处罚仍维持禁言" if keep else ("已解除禁言" if remove else "已禁言")
+                    text("native_failure", error_detail=detail), text("not_applied")))
+            success = text("removed" if remove else "applied")
+            current_status = text("kept") if keep else success
             lease = {"platform": pid, "group": group, "qq": user, "until": until}
             if remove and not keep:
                 prior = self._active_mute_targets(active).get(key) or {}
@@ -1115,18 +1183,18 @@ class QQAuthBridge(Star):
                     "game_expires": desired, "player": str(other_mute.get("player", ""))}
             else:
                 self._mute_leases[key] = {**lease, "group_expires": expiry}
-            self._remember_group_command(request_id, reply(current_status, "同步结果暂未确认"))
+            self._remember_group_command(request_id, reply(current_status, text("sync_pending")))
 
             if not player:
-                game_status = ("此 QQ 对应多个游戏账号，请用玩家名指定账号" if len(matches) > 1
-                               else "当前群成员未关联可确认的游戏账号，仅处理当前群")
+                game_status = text("multiple_bound" if len(matches) > 1 else "group_only")
                 response = self._remember_group_command(request_id, reply(current_status, game_status))
                 if str(self.config.get("monitor_session", "")).strip():
                     try:
                         await self._send_alert(render_template(self.config, "punishment", notification_data({
                             **response["data"], "created_at": now, "expires_at": desired,
                             "operator": "QQ:" + payload["sender_id"],
-                            "sync_status": current_status + "；" + game_status})))
+                            "sync_status": text("group_only_sync", group_status=current_status,
+                                                game_status=game_status)}, self.config)))
                     except Exception as error:
                         logger.warning("QQAuth 群处罚通知未送达：" + failure_reason(error))
                 return response
@@ -1138,11 +1206,12 @@ class QQAuthBridge(Star):
                 if isinstance(error, urllib.error.HTTPError):
                     error.close()
                 return self._remember_group_command(request_id, reply(
-                    current_status, "同步请求未确认，请查询游戏服状态"))
+                    current_status, text("game_unknown")))
             game = result.get("data")
             if not isinstance(game, dict) or not game.get("id"):
                 return self._remember_group_command(request_id, reply(
-                    current_status, "未同步\n" + (result.get("reply") or "游戏服未返回成功结果")))
+                    current_status, text("game_failure",
+                                         error_detail=self._bridge_reply(result) or text("game_missing"))))
             game_id = str(game["id"])
             if not remove:
                 game_expiry = epoch_seconds(game.get("expires_at"))
@@ -1151,7 +1220,7 @@ class QQAuthBridge(Star):
                     "game_expires": epoch_seconds(selected.get("expires_at")), "player": selected.get("player", "")}
             elif not keep:
                 self._mute_leases[key] = {**lease, "game_id": game_id, "removed": True}
-            game_status = "已解除禁言" if remove else "已禁言"
+            game_status = success
             self._remember_group_command(request_id, reply(current_status, game_status))
             punishment = {**game, "bindings": [player]}
             other_keys = set(self._binding_targets([player])) - {key}
@@ -1162,7 +1231,7 @@ class QQAuthBridge(Star):
                 statuses, _ = await self._sync_mute(punishment, remove=remove,
                     only_keys=other_keys, protected_keys=set(other_targets) if remove else None)
                 return self._remember_group_command(request_id, reply(
-                    current_status, game_status, "；".join(SYNC_LABELS[status] for status in statuses)))
+                    current_status, game_status, sync_status_text(self.config, statuses) if statuses else ""))
             return self._group_commands[request_id]
 
     def _request_json(self, payload, monitor=False, endpoint=None):
@@ -1499,7 +1568,7 @@ class QQAuthBridge(Star):
                               and raw.get("player") and not str(raw.get("operator", "")).startswith("QQ:"))
             if not alerts_enabled and not notify_players:
                 continue
-            data = event_template_data(event)
+            data = event_template_data(event, self.config)
             if kind == "punishment":
                 statuses, retry = [], False
                 if action in ("MUTE", "UNMUTE"):
@@ -1523,14 +1592,15 @@ class QQAuthBridge(Star):
                             statuses, retry = await self._sync_mute(punishment, remove=action == "UNMUTE",
                                 only_keys=only_keys,
                                 protected_keys=set(active_targets) if action == "UNMUTE" else None)
-                data["sync_status"] = "；".join(SYNC_LABELS[status] for status in statuses) or "无需同步群禁言"
+                data["sync_status"] = sync_status_text(self.config, statuses)
                 if retry:
                     # Final delivery is retried after the transient sync failure clears.
-                    self._last_alert_error = SYNC_LABELS["failed"]
+                    self._last_alert_error = sync_status_text(self.config, ["failed"])
                     continue
             elif kind not in ("report_created", "report_closed"):
                 kind = "alarm"
-                data["content"] = str(raw.get("content", "收到服务器事件：" + str(event.get("type", ""))))
+                data["content"] = (str(raw["content"]) if "content" in raw else local_template(
+                    self.config, "event_fallback", event_type=event.get("type", "")))
             deliveries = self._event_deliveries.get(identity, [])
             delivery_error = None
             if alerts_enabled and "admin" not in deliveries:
@@ -1547,10 +1617,12 @@ class QQAuthBridge(Star):
                     logger.warning("QQAuth 管理组事件通知未送达：" + type(error).__name__)
             if notify_players and "players" not in deliveries:
                 try:
-                    expires = data["expires_at"]
-                    status = "永久禁言" if expires == "永久" else "禁言至 " + expires
                     if action == "UNMUTE":
-                        status = "游戏禁言已解除"
+                        status = local_template(self.config, "player_notice_unmuted")
+                    elif epoch_seconds(raw.get("expires_at")):
+                        status = local_template(self.config, "player_notice_until", expires_at=data["expires_at"])
+                    else:
+                        status = local_template(self.config, "player_notice_permanent")
                     text = render_template(self.config, "player_mute_notice", {**data, "status": status})
                     if await self._send_group_markdown(player_session, text, True) is False:
                         raise SyncUnavailable("unmapped")

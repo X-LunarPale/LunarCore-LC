@@ -7,11 +7,18 @@ const testAlert = document.getElementById("test-alert");
 const bridge = window.AstrBotPluginView;
 let loaded = false;
 let busy = false;
-let baseline = "";
+let baseline = {};
 let savedSession = "";
 let templates = null;
+let preferredTemplate = "";
+const templateDrafts = new Map();
+const templateSearch = document.getElementById("template-search");
 const templateType = document.getElementById("template-type");
 const templateEditor = document.getElementById("template-editor");
+const templateReset = document.getElementById("template-reset");
+const templatePreview = document.getElementById("template-preview");
+const templateError = document.getElementById("template-error");
+const templateFields = document.getElementById("template-fields");
 
 const commands = [
   ["bind_prefix", "绑定", "/验证"],
@@ -48,6 +55,7 @@ function values() {
       : input.type === "number" ? Number(input.value) : input.value.trim();
   }
   if (!result.qqauth_token) delete result.qqauth_token;
+  for (const [id, draft] of templateDrafts) result["template_" + id] = draft.trim();
   result.reply_markdown = true;
   return result;
 }
@@ -66,73 +74,134 @@ function inlineMarkdown(element, text) {
   element.append(document.createTextNode(text.slice(last)));
 }
 
-function previewTemplate() {
-  if (!templates || !templateType.value) return;
+const templateTokens = /\{\{|\}\}|\{([a-z_][a-z0-9_]*)\}|[{}]/g;
+
+function currentTemplate() {
+  return templates.types.find(item => item.id === templateType.value);
+}
+
+function templateProblem(source, allowedFields) {
+  for (const [token, field] of source.matchAll(templateTokens)) {
+    if (token === "{{" || token === "}}" || allowedFields.includes(field)) continue;
+    return "模板包含未知字段或未闭合的花括号";
+  }
+  return "";
+}
+
+function previewTemplate(template) {
   const source = templateEditor.value;
-  const error = document.getElementById("template-error");
-  const storage = form.elements.namedItem("template_" + templateType.value);
-  const allowedFields = templates.types.find(item => item.id === templateType.value).fields ?? templates.fields;
-  storage.value = source;
-  const unmatched = source.replace(/\{\{|\}\}/g, "").replace(/\{([a-z_]+)\}/g, (_, field) => {
-    return allowedFields.includes(field) ? "" : "{unknown}";
+  const allowedFields = template.fields ?? templates.fields;
+  const error = templateProblem(source, allowedFields);
+  templateError.textContent = error;
+  templateEditor.setCustomValidity(error);
+  templateReset.disabled = source === template.default;
+  const sample = { ...templates.sample, ...template.sample };
+  const rendered = source.replace(templateTokens, (token, field) => {
+    if (token === "{{") return "{";
+    if (token === "}}") return "}";
+    return allowedFields.includes(field) ? String(sample[field] ?? token) : token;
   });
-  error.textContent = /[{}]/.test(unmatched) ? "模板包含未知字段或未闭合的花括号" : "";
-  templateEditor.setCustomValidity(error.textContent);
-  const rendered = source.replace(/\{\{|\}\}|\{([a-z_]+)\}/g, (token, field) =>
-    token === "{{" ? "{" : token === "}}" ? "}" : String(templates.sample[field] ?? token));
-  const preview = document.getElementById("template-preview");
-  preview.replaceChildren();
+  templatePreview.replaceChildren();
+  if (!rendered) return;
   for (const block of rendered.split(/\n\s*\n/)) {
     const heading = /^(#{1,6})\s+/.test(block);
     const element = document.createElement(heading ? "h3" : "p");
     inlineMarkdown(element, heading ? block.replace(/^#{1,6}\s+/, "") : block);
-    preview.append(element);
+    templatePreview.append(element);
   }
 }
 
 function selectTemplate() {
-  templateEditor.value = form.elements.namedItem("template_" + templateType.value).value;
-  const template = templates.types.find(item => item.id === templateType.value);
+  const template = currentTemplate();
+  templateEditor.disabled = !template;
+  if (!template) {
+    templateEditor.value = "";
+    templateEditor.setCustomValidity("");
+    templateReset.disabled = true;
+    templateError.textContent = "";
+    templateFields.replaceChildren();
+    templatePreview.replaceChildren();
+    return;
+  }
+  templateEditor.value = templateDrafts.get(template.id);
   const labels = (template.fields ?? templates.fields).map(field => {
     const label = document.createElement("span");
     label.textContent = "{" + field + "}";
     return label;
   });
-  document.getElementById("template-fields").replaceChildren(...labels);
-  previewTemplate();
+  templateFields.replaceChildren(...labels);
+  previewTemplate(template);
 }
 
-function setupTemplates(data) {
-  templates = data;
-  for (const item of templates.types) {
+function filterTemplates() {
+  const query = templateSearch.value.trim().normalize("NFKC").toLowerCase();
+  const terms = query.split(/\s+/);
+  const matches = templates.types.filter(item => {
+    if (!query) return true;
+    const text = `${item.label} ${item.group ?? ""} template_${item.id} ${item.default}`
+      .normalize("NFKC").toLowerCase();
+    return terms.every(term => text.includes(term));
+  });
+  const groups = new Map();
+  const active = templateType.value;
+  for (const item of matches) {
+    const label = item.group || "通用消息";
+    if (!groups.has(label)) {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      groups.set(label, group);
+    }
     const option = document.createElement("option");
     option.value = item.id;
     option.textContent = item.label;
-    templateType.append(option);
-    const input = document.createElement("input");
-    Object.assign(input, { type: "hidden", name: "template_" + item.id, value: item.default });
-    document.getElementById("template-storage").append(input);
+    groups.get(label).append(option);
   }
+  templateType.replaceChildren(...groups.values());
+  templateType.disabled = !matches.length;
+  const match = matches.find(item => item.id === preferredTemplate)
+    ?? matches.find(item => item.id === active)
+    ?? matches[0];
+  templateType.value = match?.id ?? "";
+  document.getElementById("template-results").textContent = matches.length
+    ? `${matches.length} 条模板`
+    : "没有匹配的消息模板";
+  selectTemplate();
 }
-templateType.addEventListener("change", selectTemplate);
-templateEditor.addEventListener("input", () => { previewTemplate(); updateControls(); });
-document.getElementById("template-reset").addEventListener("click", () => {
-  templateEditor.value = templates.types.find(item => item.id === templateType.value).default;
-  previewTemplate();
+
+function updateTemplateDraft() {
+  const template = currentTemplate();
+  if (!template) return;
+  templateDrafts.set(template.id, templateEditor.value);
+  previewTemplate(template);
+}
+
+templateSearch.addEventListener("input", filterTemplates);
+templateSearch.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+});
+templateType.addEventListener("change", () => {
+  preferredTemplate = templateType.value;
+  selectTemplate();
+});
+templateEditor.addEventListener("input", updateTemplateDraft);
+templateReset.addEventListener("click", () => {
+  templateEditor.value = currentTemplate().default;
+  updateTemplateDraft();
   updateControls();
 });
 
 function dirty() {
-  return loaded && JSON.stringify(values()) !== baseline;
+  return loaded && JSON.stringify(values()) !== JSON.stringify(baseline);
 }
 
 function updateControls() {
+  const changed = dirty();
   fields.disabled = !loaded || busy;
   refresh.disabled = !loaded || busy;
-  save.disabled = !loaded || busy || !dirty();
-  testAlert.disabled = !loaded || busy || dirty() || !savedSession;
-  testAlert.title = dirty() ? "保存更改后可发送测试告警" : !savedSession ? "请先保存管理组会话" : "";
-  document.getElementById("save-state").textContent = busy ? "正在处理" : dirty() ? "有未保存的更改" : "配置已保存";
+  save.disabled = !loaded || busy || !changed;
+  testAlert.disabled = !loaded || busy || changed || !savedSession;
+  testAlert.title = changed ? "保存更改后可发送测试告警" : !savedSession ? "请先保存管理组会话" : "";
+  document.getElementById("save-state").textContent = busy ? "正在处理" : changed ? "有未保存的更改" : "配置已保存";
 }
 
 function message(text, kind = "") {
@@ -179,13 +248,16 @@ function fill(data) {
     if (input.type === "checkbox") input.checked = value === true;
     else input.value = value ?? "";
   }
+  for (const item of templates.types) {
+    templateDrafts.set(item.id, data.settings["template_" + item.id] ?? item.default);
+  }
   form.elements.namedItem("qqauth_token").value = "";
   document.getElementById("token-state").textContent = data.settings.token_configured
     ? "已设置；留空保留现有密钥" : "尚未设置桥接密钥";
   savedSession = data.settings.monitor_session;
   loaded = true;
-  selectTemplate();
-  baseline = JSON.stringify(values());
+  filterTemplates();
+  baseline = values();
   renderStatus(data);
 }
 
@@ -207,7 +279,20 @@ form.addEventListener("change", updateControls);
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!form.reportValidity()) return;
+  const invalid = templates.types.find(item =>
+    templateProblem(templateDrafts.get(item.id), item.fields ?? templates.fields));
+  if (invalid) {
+    preferredTemplate = invalid.id;
+    templateSearch.value = "";
+    filterTemplates();
+    templateEditor.reportValidity();
+    return;
+  }
   const settings = values();
+  for (const item of templates.types) {
+    const key = "template_" + item.id;
+    if (settings[key] === baseline[key]) delete settings[key];
+  }
   operation(async () => {
     const data = await bridge.apiPost("settings", settings);
     fill(data);
@@ -235,7 +320,7 @@ window.addEventListener("beforeunload", (event) => {
 try {
   if (!bridge) throw new Error("请从 AstrBot 的插件可视化视图打开此页面");
   await bridge.ready();
-  setupTemplates(await bridge.apiGet("templates"));
+  templates = await bridge.apiGet("templates");
   fill(await bridge.apiGet("status"));
   message("");
   updateControls();
