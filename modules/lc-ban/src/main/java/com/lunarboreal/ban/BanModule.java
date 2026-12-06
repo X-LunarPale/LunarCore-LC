@@ -438,18 +438,31 @@ public final class BanModule extends LcModule {
             ip = online != null ? ipOf(online) : api().players().get(target).map(r -> r.lastIp()).orElse(null);
             if (ip == null) throw new IllegalArgumentException("无法确定目标 IP");
         }
-        boolean silent = !config().getBoolean("broadcast.api", true);
-        return execute(type, new Target(target, name, ip, null), reason, operator == null ? "API" : operator, duration, silent);
+        boolean bridgeWarning = type == Type.WARN && isBridgeOperator(operator);
+        if (bridgeWarning) {
+            String expiry = config().getString("warn.expire", "");
+            try { duration = expiry == null || expiry.isBlank() ? null : Durations.parse(expiry); }
+            catch (IllegalArgumentException ignored) { duration = null; }
+        }
+        boolean silent = bridgeWarning || !config().getBoolean("broadcast.api", true);
+        return execute(type, new Target(target, name, ip, null), reason, operator == null ? "API" : operator, duration, silent,
+                bridgeWarning);
     }
 
     /**
      * 统一处罚入口（任意线程）：写入、执行（踢出/提示）、广播、审计、Web 推送、警告阶梯。
      */
     Punishment execute(Type type, Target t, String reason, String operator, Long duration, boolean silent) {
+        return execute(type, t, reason, operator, duration, silent, false);
+    }
+
+    private Punishment execute(Type type, Target t, String reason, String operator, Long duration, boolean silent,
+                               boolean bridgeWarning) {
         if (reason == null || reason.isBlank()) reason = config().getString("default-reason", "违反服务器规则");
-        Punishment p = store.create(type, t.uuid(), t.name(), t.ip(), reason, operator, duration);
+        Punishment p = store.create(type, t.uuid(), t.name(), t.ip(), reason, operator, duration, bridgeWarning);
         final String fReason = reason;
-        onMain(() -> enforce(p, silent));
+        Long cumulativeWarningCount = bridgeWarning && p.target() != null ? store.cumulativeWarnCount(p.target()) : null;
+        onMain(() -> enforce(p, silent, cumulativeWarningCount));
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("id", p.id());
@@ -468,7 +481,7 @@ public final class BanModule extends LcModule {
                 "#" + p.id() + " " + (t.name() != null ? t.name() : t.ip()) + " 原因=" + fReason
                         + " 时长=" + (duration == null ? "永久" : Durations.format(duration)) + (silent ? " (静默)" : ""));
 
-        if (type == Type.WARN && t.uuid() != null) checkWarnLadder(t, operator);
+        if (type == Type.WARN && t.uuid() != null && !bridgeWarning) checkWarnLadder(t, operator);
         return p;
     }
 
@@ -490,8 +503,15 @@ public final class BanModule extends LcModule {
         }
     }
 
+    private static boolean isBridgeOperator(String operator) {
+        return operator != null && operator.startsWith("QQ:");
+    }
+
     private void checkWarnLadder(Target t, String operator) {
-        int count = store.warnCount(t.uuid());
+        List<Punishment> gameWarnings = store.activeWarns(t.uuid()).stream()
+                .filter(warning -> !isBridgeOperator(warning.operator()))
+                .toList();
+        int count = gameWarnings.size();
         String action = config().getString("warn.actions." + count);
         if (action == null || action.isBlank()) return;
         String[] parts = action.trim().split("\\s+", 3);
@@ -518,12 +538,15 @@ public final class BanModule extends LcModule {
         }
         execute(type, t, reason, "AutoWarn(" + operator + ")", duration, false);
         if (config().getBoolean("warn.reset-after-action", false)) {
-            for (Punishment w : store.activeWarns(t.uuid())) store.revoke(w.id(), "AutoWarn");
+            for (Punishment warning : gameWarnings) store.revoke(warning.id(), "AutoWarn");
         }
     }
 
     /** 主线程：踢出 / 通知 / 广播。 */
-    private void enforce(Punishment p, boolean silent) {
+    private void enforce(Punishment p, boolean silent, Long cumulativeWarningCount) {
+        long warningCount = 0;
+        if (p.type() == Type.WARN && p.target() != null)
+            warningCount = cumulativeWarningCount == null ? store.warnCount(p.target()) : cumulativeWarningCount;
         switch (p.type()) {
             case BAN, KICK -> {
                 Player pl = p.target() == null ? null : Bukkit.getPlayer(p.target());
@@ -546,19 +569,19 @@ public final class BanModule extends LcModule {
             case WARN -> {
                 Player pl = p.target() == null ? null : Bukkit.getPlayer(p.target());
                 if (pl != null) {
-                    msg(pl, "notify.warned", append(punishmentArgs(p), "count", store.warnCount(p.target())));
+                    msg(pl, "notify.warned", append(punishmentArgs(p), "count", warningCount));
                     api().services().get(SoundService.class).ifPresent(sounds -> sounds.play(pl, "punishment-warn"));
                 }
             }
         }
-        broadcastPunishment(p, silent);
+        broadcastPunishment(p, silent, warningCount);
     }
 
-    private void broadcastPunishment(Punishment p, boolean silent) {
+    private void broadcastPunishment(Punishment p, boolean silent, long warningCount) {
         String key = "broadcast." + p.type().name().toLowerCase(Locale.ROOT)
                 + ((p.expiresAt() != null && p.type() != Type.WARN && p.type() != Type.KICK) ? "-temp" : "");
         Object[] args = p.type() == Type.WARN
-                ? append(punishmentArgs(p), "count", p.target() == null ? 0 : store.warnCount(p.target()))
+                ? append(punishmentArgs(p), "count", warningCount)
                 : punishmentArgs(p);
         boolean global = !silent && config().getBoolean("broadcast.enabled", true)
                 && config().getStringList("broadcast.types").stream().anyMatch(s -> s.equalsIgnoreCase(p.type().name()));

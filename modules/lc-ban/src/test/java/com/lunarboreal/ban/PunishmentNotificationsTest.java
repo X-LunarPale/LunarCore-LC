@@ -2,13 +2,17 @@ package com.lunarboreal.ban;
 
 import com.lunarboreal.api.LC;
 import com.lunarboreal.api.LunarBorealAPI;
+import com.lunarboreal.api.audit.AuditLog;
 import com.lunarboreal.api.database.Database;
 import com.lunarboreal.api.database.RowMapper;
+import com.lunarboreal.api.message.MessageService;
+import com.lunarboreal.api.module.ModuleDescription;
 import com.lunarboreal.api.service.AdminNotificationService;
 import com.lunarboreal.api.service.BanService;
 import com.lunarboreal.api.service.ServiceRegistry;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -38,6 +43,8 @@ class PunishmentNotificationsTest {
     private BanModule module;
     private Database database;
     private final List<Map<String, Object>> events = new CopyOnWriteArrayList<>();
+    private final List<String> notices = new ArrayList<>();
+    private final List<Map<String, Object>> warningNotices = new ArrayList<>();
 
     @BeforeEach
     void setup() throws Exception {
@@ -48,7 +55,8 @@ class PunishmentNotificationsTest {
         Logger logger = Logger.getAnonymousLogger();
         logger.setLevel(Level.OFF);
         module = new BanModule();
-        module.init(null, directory.toFile(), getClass().getClassLoader(), logger);
+        module.init(new ModuleDescription("ban", "Ban", "test", "", "", List.of(), List.of(), List.of()),
+                directory.toFile(), getClass().getClassLoader(), logger);
         AdminNotificationService notifications = (type, data) -> {
             assertEquals("punishment", type);
             events.add(Map.copyOf(data));
@@ -59,10 +67,28 @@ class PunishmentNotificationsTest {
                         return args[0] == AdminNotificationService.class ? Optional.of(notifications) : Optional.empty();
                     return null;
                 });
+        var messages = (MessageService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{MessageService.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "raw" -> args[0];
+                    case "send" -> {
+                        if (args[0] instanceof Player) {
+                            notices.add((String) args[1]);
+                            if ("ban.notify.warned".equals(args[1]))
+                                warningNotices.add(MessageService.toMap((Object[]) args[2]));
+                        }
+                        yield null;
+                    }
+                    default -> null;
+                });
+        var audit = (AuditLog) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AuditLog.class},
+                (proxy, method, args) -> null);
         LC.setInstance((LunarBorealAPI) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{LunarBorealAPI.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("services")) return registry;
-                    throw new AssertionError(method.getName());
+                new Class<?>[]{LunarBorealAPI.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "services" -> registry;
+                    case "messages" -> messages;
+                    case "audit" -> audit;
+                    case "web" -> null;
+                    default -> throw new AssertionError(method.getName());
                 }));
         database = database(directory.resolve("punishments.db"));
     }
@@ -148,10 +174,63 @@ class PunishmentNotificationsTest {
         store.init();
         store.loadedFuture().join();
         database.update("DROP TABLE test_ban_punishments");
+        UUID warningTarget = UUID.randomUUID();
+        assertThrows(CompletionException.class, () -> store.create(BanService.Type.WARN, warningTarget,
+                "Player", null, "Reason", "QQ:staff", null, true));
+        assertEquals(0, store.warnCount(warningTarget));
         store.create(BanService.Type.BAN, UUID.randomUUID(), "Player", null, "Reason", "Admin", null);
         store.close();
         assertTrue(events.isEmpty());
         assertThrows(IllegalStateException.class, () -> store.asService().history(UUID.randomUUID()));
+    }
+
+    @Test
+    void bridgeWarningPersistsAndNotifiesPlayerWithoutActivatingConfiguredLadder() throws Exception {
+        UUID target = UUID.randomUUID();
+        var player = (Player) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Player.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getUniqueId" -> target;
+                    case "kick" -> fail("A warning must never kick the target");
+                    default -> null;
+                });
+        setServer((Server) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Server.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isPrimaryThread" -> true;
+                    case "getPlayer" -> player;
+                    case "getOnlinePlayers" -> List.of(player);
+                    default -> null;
+                }));
+        var store = new PunishmentStore(module, database);
+        store.init();
+        store.loadedFuture().join();
+        var storeField = BanModule.class.getDeclaredField("store");
+        storeField.setAccessible(true);
+        storeField.set(module, store);
+        module.config().set("warn.expire", "1d");
+        module.config().set("warn.actions.1", "mute Game warning threshold");
+        module.config().set("warn.reset-after-action", true);
+        try {
+            database.update("INSERT INTO test_ban_punishments (id,type,uuid,created,active) VALUES (0,'WARN',?,1,0)",
+                    target.toString());
+            var warning = store.asService().punish(BanService.Type.WARN, target, "Player", null, "Reason", "QQ:staff", null);
+
+            assertEquals(warning.createdAt() + 86_400_000L, warning.expiresAt());
+            assertEquals(warning, store.asService().history(target).getFirst());
+            assertEquals(1, store.warnCount(target));
+            assertTrue(store.activeBan(target).isEmpty());
+            assertTrue(store.activeMute(target).isEmpty());
+            assertEquals(List.of("ban.notify.warned"), notices);
+            assertEquals(2L, warningNotices.getFirst().get("count"));
+            assertEquals("Reason", warningNotices.getFirst().get("reason"));
+            assertEquals(List.of("WARN"), events.stream().map(event -> event.get("action")).toList());
+
+            module.execute(BanService.Type.WARN, new BanModule.Target(target, "Player", null, player),
+                    "Game warning", "GameAdmin", null, true);
+            assertTrue(store.activeMute(target).isPresent(), "The first game warning reaches the configured threshold");
+            assertEquals(List.of(warning), store.activeWarns(target), "The ladder reset only clears game warnings");
+        } finally {
+            store.close();
+        }
     }
 
     private Database database(Path file) {

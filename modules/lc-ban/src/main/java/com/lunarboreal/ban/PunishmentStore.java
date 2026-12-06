@@ -267,6 +267,16 @@ final class PunishmentStore {
 
     int warnCount(UUID uuid) { return activeWarns(uuid).size(); }
 
+    Long cumulativeWarnCount(UUID uuid) {
+        try {
+            return db.queryOne("SELECT COUNT(*) AS total FROM " + table + " WHERE uuid = ? AND type = 'WARN'",
+                    row -> row.getLong("total"), uuid.toString()).orElse(null);
+        } catch (SQLException e) {
+            module.logger().log(Level.WARNING, "无法查询累计警告次数", e);
+            return null;
+        }
+    }
+
     Collection<Punishment> activeBans() { return bans.values(); }
 
     Collection<Punishment> activeIpBans() { return ipBans.values(); }
@@ -350,6 +360,11 @@ final class PunishmentStore {
      * 创建处罚（线程安全，不阻塞）。同类型旧的活跃处罚会被覆盖（标记撤销）。
      */
     Punishment create(Type type, UUID target, String name, String ip, String reason, String operator, Long durationMillis) {
+        return create(type, target, name, ip, reason, operator, durationMillis, false);
+    }
+
+    Punishment create(Type type, UUID target, String name, String ip, String reason, String operator, Long durationMillis,
+                      boolean persistWarning) {
         long now = System.currentTimeMillis();
         Long expires = (durationMillis == null || type == Type.KICK) ? null : now + durationMillis;
         boolean active = type != Type.KICK;
@@ -359,7 +374,10 @@ final class PunishmentStore {
             case BAN -> target == null ? null : bans.put(target, p);
             case IPBAN -> ip == null ? null : ipBans.put(ip, p);
             case MUTE -> target == null ? null : mutes.put(target, p);
-            case WARN -> { cachePut(p); yield null; }
+            case WARN -> {
+                if (!persistWarning) cachePut(p);
+                yield null;
+            }
             default -> null;
         };
         if (prev != null) {
@@ -368,10 +386,16 @@ final class PunishmentStore {
             write("override #" + prevId, () -> db.update("UPDATE " + table + " SET active = 0, revoked_by = ?, revoked_at = ? WHERE id = ?",
                     truncate(operator + " (覆盖)", 64), now, resolve(prevId)));
         }
-        write("insert #" + id, () -> {
-            Punishment saved = insertWithRetry(p);
-            module.publishPunishment(saved, saved.type().name(), saved.operator(), saved.createdAt());
+        Punishment[] saved = {p};
+        var inserted = write("insert #" + id, () -> {
+            saved[0] = insertWithRetry(p);
+            if (persistWarning) cachePut(saved[0]);
+            module.publishPunishment(saved[0], saved[0].type().name(), saved[0].operator(), saved[0].createdAt());
         });
+        if (persistWarning) {
+            inserted.join();
+            return saved[0];
+        }
         return p;
     }
 

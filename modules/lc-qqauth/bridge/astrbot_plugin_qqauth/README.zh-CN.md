@@ -1,6 +1,6 @@
 # QQAuth 的 AstrBot 插件
 
-2.3.4 对应支持 `resolve_mute` 的 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
+2.3.5 对应支持群封禁和警告的 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
 
 ## 安装
 
@@ -32,7 +32,7 @@ AstrBot 使用 OneBot/NapCat 时，游戏服仍选择 `integration.mode: astrbot
 | `monitor_min_tps`、`monitor_max_mspt` | 性能阈值，默认 TPS 15、MSPT 60 |
 | `monitor_sustain_seconds`、`monitor_failure_seconds` | 性能异常和心跳/连接异常持续时长，默认 60 秒、15 秒 |
 | `monitor_cooldown_seconds` | 同一异常重复通知间隔，默认 300 秒 |
-| `moderation_enabled`、`lookup_prefix`、`mute_prefix`、`ban_prefix`、`kick_prefix`、`unmute_prefix`、`unban_prefix` | 启用管理命令及各命令别名 |
+| `moderation_enabled`、`lookup_prefix`、`mute_prefix`、`ban_prefix`、`warn_prefix`、`kick_prefix`、`unmute_prefix`、`unban_prefix` | 启用管理命令及各命令别名 |
 | `group_mute_sync_enabled` | 是否同步游戏禁言；不把游戏封禁或踢出同步成 QQ 群禁言 |
 | `identity_routes` | JSON 对象，把原绑定群 ID 指向原绑定机器人的平台 ID |
 | `known_group_sessions` | 可选 JSON 数组，填已经确认的 `平台ID:GroupMessage:群ID`，与收到真实群消息时记录的群合并 |
@@ -40,11 +40,15 @@ AstrBot 使用 OneBot/NapCat 时，游戏服仍选择 `integration.mode: astrbot
 
 ## 群管理与处罚同步
 
-管理命令在所有接入群处理：`cx <@QQ 或玩家名>`、`/禁言 <目标> <时长> [原因]`、
-`/封禁 <目标> <时长> [原因]`、`/踢出 <目标> [原因]`、`/解除禁言 <目标> [原因]`、
-`/解封 <目标> [原因]`。也支持 `mute`、`ban`、`kick`、`unmute`、`unban`。
-时长原样交给游戏服解析，支持 `s/m/d/w/month/y` 和游戏服支持的永久值。
+所有接入群支持 `cx <@QQ 或玩家名>`、`/禁言 <目标> <时长> [原因]`、
+`/封禁 <目标> [时长] [原因]`、`/警告 <目标> [原因]`、`/踢出 <目标> [原因]`、
+`/解除禁言 <目标> [原因]` 和 `/解封 <目标> [原因]`。也支持 `mute`、`ban`、`warn`、`kick`、`unmute`、`unban`。
+游戏服解析 `s/m/h/d/w/month/y` 和永久值。
 提及身份只读取真实的 `At.qq` 组件，文本 `@12345` 不会被当成 QQ 身份。
+
+省略封禁时长时，游戏账号会被永久封禁。数字开头的原因可以在前面加 `--`。
+警告只发送通知并累计次数。已绑定玩家使用游戏服的警告记录，未绑定成员按 QQ 群单独计数。
+群警告会真实 @ 对应成员，可在消息模板页修改 `template_warning`。
 
 机器人管理员、适配器返回的真实群主/群管理员，以及游戏服授权管理员满足任一项即可；
 最终权限仍由游戏服核对。QQ 官方成员角色接口未开放或无权限时，不把消息文字或昵称当作管理员。

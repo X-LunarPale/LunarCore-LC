@@ -33,13 +33,14 @@ DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_ERROR_REPLY = "QQ 验证服务暂不可用，请稍后重试。"
 DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.4"
+VERSION = "2.3.5"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
     ("lookup_prefix", "lookup", "cx", ("cx",)),
     ("mute_prefix", "mute", "/禁言", ("禁言", "mute")),
     ("ban_prefix", "ban", "/封禁", ("封禁", "ban")),
+    ("warn_prefix", "warn", "/警告", ("警告", "warn")),
     ("kick_prefix", "kick", "/踢出", ("踢出", "kick")),
     ("unmute_prefix", "unmute", "/解除禁言", ("解除禁言", "unmute")),
     ("unban_prefix", "unban", "/解封", ("解封", "unban")),
@@ -50,6 +51,7 @@ TEMPLATE_FIELDS = ("content", "server_name", "player", "action", "reason", "oper
                    "created_at", "expires_at", "duration", "status", "sync_status",
                    "report_id", "reporter", "target", "description", "resolution")
 PLAYER_NOTICE_FIELDS = ("server_name", "player", "action", "created_at", "status")
+WARNING_FIELDS = ("server_name", "player", "reason", "warning_count")
 TEMPLATES = {
     "command": ("命令回复", "{content}"),
     "lookup": ("玩家查询", "{content}"),
@@ -59,6 +61,8 @@ TEMPLATES = {
                    "🕒 **时间**：{created_at}\n⏳ **到期**：{expires_at}\n🔗 **群同步**：{sync_status}"),
     "player_mute_notice": ("玩家交流群禁言公告", "🌙 **{server_name}**\n\n**游戏处罚 · {action}**\n"
                            "👤 **玩家**：{player}\n🕒 **时间**：{created_at}\n📋 **状态**：{status}"),
+    "warning": ("群警告", "🌙 **{server_name}**\n\n**警告 · {player}**\n"
+                "📝 **原因**：{reason}\n📋 **已警告**：{warning_count} 次"),
     "report_created": ("举报提交", "🌙 **{server_name}**\n\n**新举报 #{report_id}**\n"
                        "👤 **举报人**：{reporter}\n🎯 **对象**：{target}\n"
                        "📋 **内容**：{description}\n🕒 **时间**：{created_at}"),
@@ -71,7 +75,7 @@ TEMPLATE_SAMPLE = {"content": "**账号状态**\n👤 **账号**：`Player_Name`
                    "server_name": "LunaAzure · 琉月·冰澜", "player": "Player_Name",
                    "action": "禁言", "reason": "违反群聊规则", "operator": "管理员",
                    "created_at": "2026-12-04 12:00:00", "expires_at": "2026-12-04 13:00:00",
-                   "duration": "1 小时", "status": "已处理", "sync_status": "已同步",
+                   "duration": "1 小时", "status": "已处理", "sync_status": "已同步", "warning_count": "2",
                    "report_id": "42", "reporter": "Reporter", "target": "Player_Name",
                    "description": "聊天刷屏", "resolution": "已核实并处理"}
 CONFIG_SCHEMA = json.loads((Path(__file__).parent / "_conf_schema.json").read_text(encoding="utf-8"))
@@ -142,7 +146,11 @@ def validate_settings(current, changes):
 
 
 def template_fields(kind):
-    return PLAYER_NOTICE_FIELDS if kind == "player_mute_notice" else TEMPLATE_FIELDS
+    if kind == "player_mute_notice":
+        return PLAYER_NOTICE_FIELDS
+    if kind == "warning":
+        return WARNING_FIELDS
+    return TEMPLATE_FIELDS
 
 
 def validate_template(template, fields=TEMPLATE_FIELDS):
@@ -232,7 +240,8 @@ def moderation_command(event, config):
     if action is None:
         return None
     if len(parts) < 2:
-        raise ValueError("格式：" + parts[0] + " <@QQ 或玩家名>" + (" <时长> [原因]" if action in ("ban", "mute") else " [原因]"))
+        timing = " <时长>" if action == "mute" else " [时长]" if action == "ban" else ""
+        raise ValueError("格式：" + parts[0] + " <@QQ 或玩家名>" + timing + " [原因]")
     target_type = "qq" if isinstance(parts[1], At) else "name"
     target = str(parts[1].qq or "") if target_type == "qq" else parts[1]
     if target_type == "name" and not re.fullmatch(r"[A-Za-z0-9_]{3,16}", target):
@@ -242,10 +251,17 @@ def moderation_command(event, config):
         raise ValueError("每条命令只能指定一位玩家。")
     duration = ""
     rest = parts[2:]
-    if action in ("mute", "ban"):
+    if action == "mute":
         if not rest:
             raise ValueError("请填写时长，例如 30m、1d、1month；时长由服务器校验。")
         duration, rest = rest[0], rest[1:]
+    elif action == "ban" and rest:
+        first = rest[0].lower()
+        if first == "--":
+            rest = rest[1:]
+        elif first in ("perm", "permanent", "永久") or re.fullmatch(
+                r"[+-]?(?:[0-9]|\.[0-9])[a-z0-9+.,:_/-]*", first):
+            duration, rest = rest[0], rest[1:]
     return {"action": action, "target_type": target_type, "target": target,
             "duration": duration, "reason": " ".join(rest)}
 
@@ -475,6 +491,7 @@ class QQAuthBridge(Star):
         self._known_groups = {}
         self._mute_leases = {}
         self._group_commands = {}
+        self._group_warning_counts = {}
         self._mute_revision = 0
         self._processed_events = []
         self._event_deliveries = {}
@@ -502,6 +519,8 @@ class QQAuthBridge(Star):
             self._mute_leases = {str(k): v for k, v in state.get("leases", {}).items() if isinstance(v, dict)}
             self._group_commands = {str(k): v for k, v in state.get("group_commands", {}).items()
                                     if isinstance(v, dict)}
+            self._group_warning_counts = {str(k): v for k, v in state.get("warning_counts", {}).items()
+                                          if type(v) is int and v > 0}
             self._processed_events = [str(value) for value in state.get("processed", [])][-500:]
             self._event_deliveries = {str(k): v for k, v in state.get("deliveries", {}).items()
                                       if isinstance(v, list)}
@@ -515,6 +534,7 @@ class QQAuthBridge(Star):
         temporary = self._state_path.with_suffix(".tmp")
         temporary.write_text(json.dumps({"groups": self._known_groups, "leases": self._mute_leases,
                                          "group_commands": self._group_commands,
+                                         "warning_counts": self._group_warning_counts,
                                          "processed": self._processed_events[-500:],
                                          "deliveries": self._event_deliveries}, ensure_ascii=False),
                              encoding="utf-8")
@@ -657,10 +677,17 @@ class QQAuthBridge(Star):
             markdown(True)
         return result
 
-    async def _respond(self, event, text):
+    async def _respond(self, event, text, mention=""):
         platform = self._platform(platform_id(event))
         if self._adapter_name(platform) not in ("qq_official", "qq_official_webhook"):
-            yield self._reply(event, text)
+            if mention:
+                result = event.chain_result([At(qq=mention), Plain("\n" + text)])
+                markdown = getattr(result, "use_markdown", None)
+                if callable(markdown):
+                    markdown(True)
+                yield result
+            else:
+                yield self._reply(event, text)
             return
         group = str(event.get_group_id() or "")
         target = group or str(event.get_sender_id() or "")
@@ -671,6 +698,8 @@ class QQAuthBridge(Star):
         try:
             if not target or not message_id:
                 raise SyncUnavailable("unmapped")
+            if mention:
+                text = self._official_mention(mention, text)
             await self._strict_markdown(platform, target, text, group=bool(group), message_id=message_id)
             self._last_reply_error = None
         except Exception as error:
@@ -687,6 +716,12 @@ class QQAuthBridge(Star):
         if not result.get("id"):
             raise SyncUnavailable("failed")
         return True
+
+    @staticmethod
+    def _official_mention(mention, text):
+        if mention in ("all", "qq_official") or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", mention):
+            raise SyncUnavailable("unmapped")
+        return f'<qqbot-at-user id="{mention}" />\n\n{text}'
 
     async def _actor_admin(self, event):
         checker = getattr(event, "is_admin", None)
@@ -829,17 +864,23 @@ class QQAuthBridge(Star):
                 payload = {**command, "group_id": group_id, "sender_id": sender, "platform_id": pid,
                            "request_id": request_id, "actor_admin": await self._actor_admin(event)}
                 try:
+                    if command["action"] in ("ban", "warn"):
+                        payload["binding_groups"] = self._moderation_binding_groups(pid, group_id)
                     async with self._slots:
                         if command["action"] in ("mute", "unmute"):
                             response = await self._group_mute_command(payload)
+                        elif command["action"] == "warn":
+                            response = await self._group_warn_command(payload)
                         else:
                             response = await asyncio.to_thread(self._post_moderation, payload)
                     data = response.get("data") if isinstance(response.get("data"), dict) else {}
-                    silent = command["action"] in ("ban", "kick", "unban") and bool(data.get("id"))
+                    silent = command["action"] in ("kick", "unban") and bool(data.get("id"))
                     if response.get("handled") is True and response.get("reply") and not silent and not self._closed:
                         kind = "lookup" if command["action"] == "lookup" else "command"
-                        async for result in self._respond(event, render_template(self.config, kind,
-                                {**notification_data(data), "content": response["reply"]})):
+                        text = response["reply"]
+                        if response.get("status") != "warned":
+                            text = render_template(self.config, kind, {**notification_data(data), "content": text})
+                        async for result in self._respond(event, text, response.get("warning_mention", "")):
                             yield result
                 except Exception as error:
                     logger.warning("QQAuth 管理桥接：" + failure_reason(error))
@@ -918,6 +959,57 @@ class QQAuthBridge(Star):
 
     def _post_moderation(self, payload):
         return self._request_json(payload, endpoint="moderation")
+
+    async def _group_warn_command(self, payload):
+        async with self._sync_lock:
+            request_id = payload["request_id"]
+            if request_id in self._group_commands:
+                return self._group_commands[request_id]
+            response = await asyncio.to_thread(self._post_moderation, payload)
+            data = response.get("data")
+            if not isinstance(data, dict):
+                return response
+            outcome = response.get("status")
+            pid, group = payload["platform_id"], payload["group_id"]
+            mentioned = payload["target_type"] == "qq"
+            mention = payload["target"] if mentioned else ""
+            identity = None
+            if outcome == "unbound" and mentioned:
+                identity = f"{pid}:{group}:{mention}"
+                count = self._group_warning_counts.get(identity, 0) + 1
+                data = {**data, "player": "群成员", "warning_count": count,
+                        "reason": payload.get("reason") or "违反群聊规则"}
+            elif outcome != "applied" or type(data.get("warning_count")) is not int:
+                return response
+
+            text = render_template(self.config, "warning", data)
+            if identity:
+                self._group_warning_counts[identity] = data["warning_count"]
+            if not mentioned:
+                bindings = data.get("bindings", [])
+                originals = {(binding.get("group"), binding.get("qq")) for binding in bindings
+                             if isinstance(binding, dict)}
+                destinations = [(bot, room, user) for bot, room, user in self._binding_targets(bindings).values()
+                                if (room, user) in originals]
+                here = {user for bot, room, user in destinations if (bot, room) == (pid, group)}
+                if len(here) == 1:
+                    mention = next(iter(here))
+                else:
+                    text = await self._warn_bound_group(text, destinations, bound=bool(bindings))
+            return self._remember_group_command(request_id, {**response, "status": "warned", "reply": text,
+                                                            "warning_mention": mention, "data": data})
+
+    async def _warn_bound_group(self, text, destinations, *, bound):
+        if len(destinations) != 1:
+            status = "未找到可用的绑定群会话" if bound else "玩家尚未绑定 QQ"
+            return text + "\n💬 **群提醒**：" + status
+        bot, room, user = destinations[0]
+        try:
+            if await self._send_group_markdown(f"{bot}:GroupMessage:{room}", text, True, mention=user) is not False:
+                return text + "\n💬 **群提醒**：已在绑定群 @ 玩家"
+        except Exception as error:
+            logger.warning("QQAuth 绑定群警告通知未送达：" + type(error).__name__)
+        return text + "\n💬 **群提醒**：发送失败"
 
     def _group_mute_reply(self, payload, data, group_status, game_status, other_status=""):
         action = payload["action"].upper()
@@ -1117,7 +1209,7 @@ class QQAuthBridge(Star):
         return await self._send_group_markdown(str(self.config["monitor_session"]).strip(), text,
                                                self.config.get("monitor_qq_official_group", False))
 
-    async def _send_group_markdown(self, session, text, restore_official_route=False):
+    async def _send_group_markdown(self, session, text, restore_official_route=False, mention=""):
         pid, separator, group_openid = session.partition(":GroupMessage:")
         platform = self._platform(pid)
         adapter = self._adapter_name(platform)
@@ -1136,20 +1228,32 @@ class QQAuthBridge(Star):
             message_id = None if proactive else getattr(platform, "_session_last_message_id", {}).get(group_openid)
             if not proactive and not message_id:
                 raise SyncUnavailable("permission_denied")
+            if mention:
+                text = self._official_mention(mention, text)
             return await self._strict_markdown(platform, group_openid, text, message_id=message_id)
-        message = MessageChain().message(text)
+        message = MessageChain().at("", mention).message("\n" + text) if mention else MessageChain().message(text)
         markdown = getattr(message, "use_markdown", None)
         if callable(markdown):
             markdown(True)
         return await self._context.send_message(session, message)
 
-    def _binding_targets(self, bindings):
-        targets = {}
-        routes = identity_routes(self.config.get("identity_routes", "{}"))
+    def _known_group_routes(self):
         known = dict(self._known_groups)
         for session in known_group_sessions(self.config.get("known_group_sessions", "[]")):
             pid, _, group = session.partition(":GroupMessage:")
             known[pid + ":" + group] = pid
+        return known
+
+    def _moderation_binding_groups(self, pid, group):
+        routes = identity_routes(self.config.get("identity_routes", "{}"))
+        groups = {binding_group for binding_group, bot in routes.items() if bot == pid}
+        groups.update(key.removeprefix(pid + ":") for key, bot in self._known_group_routes().items() if bot == pid)
+        return sorted(room for room in groups | {group} if routes.get(room, pid) == pid)
+
+    def _binding_targets(self, bindings):
+        targets = {}
+        routes = identity_routes(self.config.get("identity_routes", "{}"))
+        known = self._known_group_routes()
         for binding in bindings if isinstance(bindings, list) else []:
             if not isinstance(binding, dict):
                 continue

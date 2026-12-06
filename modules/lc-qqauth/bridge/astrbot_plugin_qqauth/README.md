@@ -1,6 +1,6 @@
 # QQAuth for AstrBot
 
-Version 2.3.4 targets LunarCore LC 0.2.0 with the `resolve_mute` endpoint action. The bridge supports all-group administration,
+Version 2.3.5 targets LunarCore LC 0.2.0 with group ban and warning support. The bridge supports all-group administration,
 punishment/report notifications, QQ mute synchronization and editable Markdown templates.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
@@ -56,11 +56,15 @@ Keep QQAuth in `astrbot` mode when AstrBot uses OneBot/NapCat. QQAuth's `onebot`
 
 ## Group Administration
 
-Commands: `cx <@mention or player>`, `/mute <target> <duration> [reason]`,
-`/ban <target> <duration> [reason]`, `/kick <target> [reason]`,
-`/unmute <target> [reason]`, `/unban <target> [reason]`. Chinese aliases are
-`禁言/封禁/踢出/解除禁言/解封`. Raw durations (`s/m/d/w/month/y`) are parsed by the game server.
+Use `cx <@mention or player>`, `/mute <target> <duration> [reason]`,
+`/ban <target> [duration] [reason]`, `/warn <target> [reason]`, `/kick <target> [reason]`,
+`/unmute <target> [reason]`, or `/unban <target> [reason]`. Chinese aliases are
+`禁言/封禁/警告/踢出/解除禁言/解封`. The game server parses durations (`s/m/h/d/w/month/y`).
 Mentions use typed `At.qq` components, never display text pretending to be a QQ identity.
+
+Omitting the ban duration makes the game ban permanent. Use `--` before a permanent ban reason starting with a number.
+Warnings send a message and show the player's cumulative warning count. A mentioned QQ member without a game binding
+receives a warning in the issuing group with a separate count for that group. Edit `template_warning` in the Markdown template editor.
 
 Bot administrators, genuine adapter-supplied group owners/admins, or game-server
 administrators may act; the game server makes the final authorization decision.

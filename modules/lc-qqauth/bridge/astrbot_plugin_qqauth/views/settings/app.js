@@ -25,6 +25,7 @@ const commands = [
   ["lookup_prefix", "管理员查询", "cx"],
   ["mute_prefix", "禁言", "/禁言"],
   ["ban_prefix", "封禁", "/封禁"],
+  ["warn_prefix", "警告", "/警告"],
   ["kick_prefix", "踢出", "/踢出"],
   ["unmute_prefix", "解除禁言", "/解除禁言"],
   ["unban_prefix", "解封", "/解封"],

@@ -701,6 +701,7 @@ class OptionalVerificationTest {
         var request = moderationRequest("ban", true, "ambiguous");
         request.addProperty("target_type", "qq");
         request.addProperty("target", "qq");
+        request.addProperty("group_id", "group");
         var moderation = new QQAuthModeration(module);
         assertTrue(moderation.handle(request).get("reply").getAsString().contains("多个账号"));
         banService = proxy(BanService.class, (method, args) -> {
@@ -708,6 +709,89 @@ class OptionalVerificationTest {
             return Optional.empty();
         });
         assertTrue(moderation.handle(moderationRequest("kick", true, "offline")).get("reply").getAsString().contains("离线"));
+    }
+
+    @Test void typedQqBanUsesVerifiedBindingGroupsAndDefaultsToPermanent() throws Exception {
+        enableImmediateTasks();
+        UUID target = registerBoundAccount();
+        assertTrue(module.bindings.repository().bind(new Binding(UUID.randomUUID(), "OtherApp", "qq", "other-app", 1), 2));
+        var calls = new ArrayList<Object[]>();
+        banService = proxy(BanService.class, (method, args) -> {
+            assertEquals("punish", method);
+            calls.add(args);
+            return new BanService.Punishment(42, BanService.Type.BAN, (UUID) args[1], (String) args[2],
+                    null, (String) args[4], (String) args[5], 100, null, true, null);
+        });
+        var moderation = new QQAuthModeration(module);
+        var request = moderationRequest("ban", true, "ban");
+        request.addProperty("target_type", "qq");
+        request.addProperty("target", "qq");
+        request.remove("duration");
+        var bindingGroups = new com.google.gson.JsonArray();
+        request.add("binding_groups", bindingGroups);
+        assertFalse(moderation.handle(request).has("data"));
+        assertTrue(calls.isEmpty());
+
+        bindingGroups.add("group");
+        var result = moderation.handle(request);
+        assertTrue(result.get("reply").getAsString().contains("永久"));
+        assertEquals(0, result.getAsJsonObject("data").get("expires_at").getAsLong());
+        assertEquals(BanService.Type.BAN, calls.getFirst()[0]);
+        assertEquals(target, calls.getFirst()[1]);
+        assertNull(calls.getFirst()[6]);
+    }
+
+    @Test void warningUsesScopedAuthorizationAndIncludesPersistedWarningCountAndOriginalBinding() throws Exception {
+        enableImmediateTasks();
+        UUID target = registerBoundAccount();
+        setField(QQAuthModule.class, module, "serverAdministrators", Set.of(target));
+        assertTrue(module.bindings.repository().bind(new Binding(UUID.randomUUID(), "OtherApp", "qq", "other-app", 1), 2));
+        var records = new ArrayList<BanService.Punishment>();
+        records.add(new BanService.Punishment(1, BanService.Type.WARN, target, "Player", null, "",
+                "previous", 1, 2L, false, "staff"));
+        records.add(new BanService.Punishment(2, BanService.Type.BAN, target, "Player", null, "",
+                "previous", 1, 2L, false, "staff"));
+        banService = proxy(BanService.class, (method, args) -> switch (method) {
+            case "punish" -> {
+                assertEquals(BanService.Type.WARN, args[0]);
+                assertEquals(target, args[1]);
+                assertNull(args[6]);
+                var created = new BanService.Punishment(3, BanService.Type.WARN, target, "Player",
+                        null, (String) args[4], (String) args[5], 100, null, true, null);
+                records.add(created);
+                yield created;
+            }
+            case "history" -> {
+                assertEquals(target, args[0]);
+                yield List.copyOf(records);
+            }
+            default -> fail("Unexpected " + method);
+        });
+        var request = moderationRequest("warn", false, "warn");
+        request.addProperty("target_type", "qq");
+        request.addProperty("target", "qq");
+        request.addProperty("sender_id", "qq");
+        var scopes = new com.google.gson.JsonArray();
+        scopes.add("other-app");
+        request.add("binding_groups", scopes);
+        var moderation = new QQAuthModeration(module);
+        assertTrue(moderation.handle(request).get("reply").getAsString().contains("无权操作"));
+        scopes.set(0, new com.google.gson.JsonPrimitive("group"));
+
+        var result = moderation.handle(request);
+        assertEquals("applied", result.get("status").getAsString());
+        var data = result.getAsJsonObject("data");
+        assertEquals(2, data.get("warning_count").getAsLong());
+        var binding = data.getAsJsonArray("bindings").get(0).getAsJsonObject();
+        assertEquals("qq", binding.get("qq").getAsString());
+        assertEquals("group", binding.get("group").getAsString());
+        assertEquals(result, moderation.handle(request));
+        assertEquals(3, records.size());
+
+        request.addProperty("target", "never-bound");
+        request.addProperty("request_id", "unbound");
+        assertEquals("unbound", moderation.handle(request).get("status").getAsString());
+        assertEquals(3, records.size());
     }
 
     @Test void mutePreflightRequiresAdministratorBeforeReturningBindings() throws Exception {

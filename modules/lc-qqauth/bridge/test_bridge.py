@@ -552,6 +552,21 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("name", named["target_type"])
         self.assertEqual("1y", named["duration"])
 
+    def test_ban_permanent_omitted_duration_and_warn_reason(self):
+        for text, duration, reason in (
+            ("ban Player_Name", "", ""),
+            ("/封禁 Player_Name 多次恶意刷屏", "", "多次恶意刷屏"),
+            ("ban Player_Name 12h 多次恶意刷屏", "12h", "多次恶意刷屏"),
+            ("ban Player_Name 1.5h 在服务端拒绝无效时长", "1.5h", "在服务端拒绝无效时长"),
+            ("ban Player_Name -- 5 recent incidents", "", "5 recent incidents"),
+        ):
+            with self.subTest(text=text):
+                parsed = bridge.moderation_command(self.event(text), {})
+                self.assertEqual((duration, reason), (parsed["duration"], parsed["reason"]))
+        parsed = bridge.moderation_command(self.event("", [Plain("/警告 "), At("openid"), Plain(" 1d reason")]), {})
+        self.assertEqual({"action": "warn", "target_type": "qq", "target": "openid",
+                          "duration": "", "reason": "1d reason"}, parsed)
+
     def test_display_text_cannot_become_a_qq_identity(self):
         for text in ("cx @12345", "cx @玩家(12345)"):
             with self.assertRaises(ValueError):
@@ -562,13 +577,13 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
             bridge.moderation_command(self.event("", [Plain("cx "), At("one"), At("two")]), {})
 
     async def test_all_group_moderation_preserves_identity_and_stable_request(self):
-        plugin = self.plugin({"group_id": "bound"})
+        plugin = self.plugin({"group_id": "bound", "identity_routes": '{"bound":"bot","foreign":"another-bot"}'})
         payloads = []
         plugin._post_moderation = lambda payload: (payloads.append(payload) or {
             "ok": True, "handled": True, "reply": "已封禁", "data": {"player": "Player_Name", "id": "1"}})
         for _ in range(2):
             event = self.event("/封禁 Player_Name 30m 违规", admin=True)
-            self.assertEqual([], [item async for item in plugin.on_group_message(event)])
+            self.assertEqual(["已封禁"], [item async for item in plugin.on_group_message(event)])
             self.assertTrue(event.stopped)
         self.assertEqual(payloads[0]["request_id"], payloads[1]["request_id"])
         self.assertEqual(64, len(payloads[0]["request_id"]))
@@ -576,7 +591,98 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("12345", payloads[0]["sender_id"])
         self.assertTrue(payloads[0]["actor_admin"])
         self.assertEqual("30m", payloads[0]["duration"])
+        self.assertEqual(["bound", "other"], payloads[0]["binding_groups"])
         self.assertTrue(plugin._state_path.is_file())
+
+    async def test_unbound_warning_counts_persist_and_require_server_authorization(self):
+        platform = self.platform("qq_official")
+        plugin = self.plugin(platforms={"bot": platform})
+        calls, sent = [], []
+
+        def moderation(payload):
+            calls.append(payload)
+            if not payload["actor_admin"]:
+                return {"ok": True, "handled": True, "status": "denied", "reply": "**无权管理**"}
+            return {"ok": True, "handled": True, "status": "unbound", "data": {"server_name": "Test Realm"}}
+
+        async def request(adapter, method, path, payload=None):
+            self.assertIs(platform, adapter)
+            self.assertEqual("POST", method)
+            self.assertEqual(2, payload["msg_type"])
+            sent.append((path, payload["markdown"]["content"]))
+            return {"id": "qq-accepted"}
+
+        plugin._post_moderation = moderation
+        plugin._official_request = request
+        components = [Plain("/warn "), At("unbound"), Plain(" 刷屏")]
+        restricted = self.event("", components)
+        self.assertEqual([], [result async for result in plugin.on_group_message(restricted)])
+        self.assertIn("无权管理", sent[-1][1])
+        self.assertEqual({}, plugin._group_warning_counts)
+
+        event = self.event("", components, admin=True)
+        event.get_message_id = lambda: "authorized"
+        for _ in range(2):
+            self.assertEqual([], [result async for result in plugin.on_group_message(event)])
+            text = sent[-1][1]
+            self.assertIn('<qqbot-at-user id="unbound" />', text)
+            self.assertIn("Test Realm", text)
+            self.assertIn("**已警告**：1 次", text)
+        self.assertEqual(["warn", "warn"], [item["action"] for item in calls])
+
+        restored = self.plugin(platforms={"bot": platform})
+        restored._load_state()
+        restored._post_moderation = moderation
+        restored._official_request = request
+        event.get_message_id = lambda: "new-message"
+        self.assertEqual([], [result async for result in restored.on_group_message(event)])
+        self.assertIn("**已警告**：2 次", sent[-1][1])
+        other = self.event("", components, admin=True, group="separate")
+        self.assertEqual([], [result async for result in restored.on_group_message(other)])
+        self.assertIn("**已警告**：1 次", sent[-1][1])
+
+    async def test_named_warning_mentions_player_only_in_original_binding_group(self):
+        staff, players = self.platform("qq_official"), self.platform("qq_official")
+        players._session_scene = {}
+        players.remember_session_scene = players._session_scene.__setitem__
+        players._allow_group_proactive_send = True
+        plugin = self.plugin({"identity_routes": '{"bound":"players"}'}, {"bot": staff, "players": players})
+        payloads, sent = [], []
+
+        def moderation(payload):
+            payloads.append(payload)
+            return {"ok": True, "handled": True, "status": "applied", "data": {
+                "player": "PlayerName", "reason": "刷屏", "warning_count": 4,
+                "bindings": [{"qq": "player-openid", "group": "bound"}]}}
+
+        async def request(adapter, method, path, payload=None):
+            sent.append((adapter, path, payload))
+            return {"id": "qq-accepted"}
+
+        plugin._post_moderation, plugin._official_request = moderation, request
+        event = self.event("/警告 PlayerName 刷屏", admin=True)
+        self.assertEqual([], [result async for result in plugin.on_group_message(event)])
+        self.assertEqual("PlayerName", payloads[0]["target"])
+        self.assertEqual(["other"], payloads[0]["binding_groups"])
+        self.assertEqual([(players, "/v2/groups/bound/messages"), (staff, "/v2/groups/other/messages")],
+                         [(adapter, path) for adapter, path, _ in sent])
+        warning, receipt = [payload["markdown"]["content"] for _, _, payload in sent]
+        self.assertIn('<qqbot-at-user id="player-openid" />', warning)
+        self.assertIn("**已警告**：4 次", warning)
+        self.assertIn("已在绑定群 @ 玩家", receipt)
+        self.assertNotIn("player-openid", receipt)
+
+    async def test_onebot_warning_replies_with_native_mention(self):
+        plugin = self.plugin(platforms={"bot": self.platform("aiocqhttp")})
+        plugin._post_moderation = lambda payload: {"ok": True, "handled": True, "status": "applied", "data": {
+            "player": "PlayerName", "reason": "违规", "warning_count": 2}}
+        event = self.event("", [Plain("/warn "), At("123456")], role="admin")
+        event.chain_result = lambda chain: types.SimpleNamespace(chain=chain, use_markdown=lambda _: None)
+        result, = [item async for item in plugin.on_group_message(event)]
+        target, text = result.chain
+        self.assertIsInstance(target, At)
+        self.assertEqual("123456", target.qq)
+        self.assertIn("**已警告**：2 次", text.text)
 
     @staticmethod
     def resolution(players, milliseconds=30000):

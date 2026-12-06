@@ -35,7 +35,11 @@ def run(browser, width):
                  "sample": {"content": "**账号状态**", "server_name": "LunaAzure · 琉月·冰澜",
                             "player": "Player_Name", "action": "禁言", "reason": "违规",
                             "operator": "Staff", "created_at": "2026-12-04 12:00:00",
-                            "expires_at": "2026-12-04 13:00:00", "sync_status": "已同步"}}
+                            "expires_at": "2026-12-04 13:00:00", "sync_status": "已同步",
+                            "warning_count": "2"}}
+    next(item for item in templates["types"] if item["id"] == "warning")["fields"] = [
+        "server_name", "player", "reason", "warning_count",
+    ]
     context = browser.new_context(viewport={"width": width, "height": 900})
     context.add_init_script("""
       window.__calls = [];
@@ -71,6 +75,7 @@ def run(browser, width):
     page.goto("http://qqauth.test/")
     expect(page.get_by_role("heading", name="QQAuth 桥接配置", exact=True)).to_be_visible()
     expect(page.locator('input[name="qqauth_token"]')).to_have_value("")
+    expect(page.locator('input[name="warn_prefix"]')).to_have_value("/警告")
     expect(page.get_by_role("button", name="保存配置", exact=True)).to_be_disabled()
     expect(page.get_by_role("button", name="发送测试告警", exact=True)).to_be_enabled()
     session = page.locator('input[name="monitor_session"]')
@@ -95,6 +100,8 @@ def run(browser, width):
     expect(page.get_by_text("配置已保存，监控设置已应用", exact=True)).to_be_visible()
     expect(page.locator('input[name="qqauth_token"]')).to_have_value("")
     assert page.evaluate("window.__calls.at(-1).body.qqauth_token") == "replacement-fixture"
+    page.locator("#template-type").select_option("warning")
+    expect(page.locator("#template-preview")).to_contain_text("2 次")
     page.locator("#template-type").select_option("punishment")
     expect(page.locator("#template-preview")).to_contain_text("Player_Name")
     page.locator("#template-editor").fill("<img src=x onerror=window.__xss=true>\n**{player}**")
