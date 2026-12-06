@@ -14,6 +14,7 @@ category:
   other: "Other"
 submitted: "<prefix><green>Your report was submitted."
 submitted-recording: "<prefix><green>Your report was submitted. Recording a replay."
+closed-notice: "<prefix><green>Your report has been closed.<newline><white>Reported player: {player} · {category}<newline><white>Conclusion: {conclusion}<newline><gray>Reviewed by: {operator}"
 error:
   offline: "<prefix><yellow>That player is not available."
   self: "<prefix><yellow>You cannot report yourself."

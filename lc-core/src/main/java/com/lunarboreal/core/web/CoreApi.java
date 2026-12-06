@@ -615,12 +615,25 @@ final class CoreApi {
     private void kick(com.lunarboreal.api.web.WebContext c) throws Exception {
         WebContextImpl ctx = (WebContextImpl) c;
         String reason = ctx.fieldOrRow("reason");
-        String name = ctx.sync(() -> {
+        Player target = ctx.sync(() -> requireOnline(ctx));
+        String name = target.getName();
+        String actor = "web:" + ctx.user().username();
+        String message = reason == null || reason.isBlank() ? "你已被管理员踢出服务器" : reason;
+        var bans = api().services().get(com.lunarboreal.api.service.BanService.class);
+        if (bans.isPresent()) {
+            bans.get().punish(com.lunarboreal.api.service.BanService.Type.KICK, target.getUniqueId(),
+                    name, null, message, actor, null);
+        } else {
+            ctx.sync(() -> {
             Player p = requireOnline(ctx);
-            String r = reason == null || reason.isBlank() ? "你已被管理员踢出服务器" : reason;
-            p.kick(api().messages().parse(r));
-            return p.getName();
-        });
+                p.kick(api().messages().parse(message));
+                return null;
+            });
+            api().services().get(com.lunarboreal.api.service.AdminNotificationService.class).ifPresent(notifications ->
+                    notifications.publish("punishment", Map.of("action", "KICK", "target", target.getUniqueId().toString(),
+                            "player", name, "reason", message, "operator", actor,
+                            "created_at", System.currentTimeMillis(), "expires_at", 0)));
+        }
         web.audit(ctx, "player.kick", name + "：" + (reason == null ? "" : reason));
         ctx.ok("已踢出 " + name);
     }

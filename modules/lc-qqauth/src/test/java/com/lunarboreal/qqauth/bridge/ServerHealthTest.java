@@ -42,7 +42,8 @@ class ServerHealthTest {
         assertTrue(reply.contains("⚡ **TPS**：19.50"));
         assertTrue(reply.contains("⏱ **MSPT**：40.00 ms"));
         assertTrue(reply.contains("🕒 **运行时长**：1 分钟 30 秒"));
-        assertTrue(reply.contains("🌐 **世界**：`extreme`（已加载）"));
+        assertFalse(reply.contains("世界"));
+        assertFalse(reply.contains("extreme"));
     }
 
     @Test void missingOrNonFiniteMetricsAreUnavailable() {

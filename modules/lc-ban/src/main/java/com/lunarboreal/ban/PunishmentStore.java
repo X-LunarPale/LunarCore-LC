@@ -163,7 +163,9 @@ final class PunishmentStore {
             long now = System.currentTimeMillis();
             for (Punishment p : active) {
                 if (p.expiresAt() != null && p.expiresAt() < now) {
-                    db.update("UPDATE " + table + " SET active = 0 WHERE id = ?", p.id());
+                    if (db.update("UPDATE " + table + " SET active = 0 WHERE id = ? AND active = 1", p.id()) > 0) {
+                        publishRevocation(p, "System", now);
+                    }
                     continue;
                 }
                 cachePut(p);
@@ -240,7 +242,7 @@ final class PunishmentStore {
         Punishment p = map.get(key);
         if (p == null) return Optional.empty();
         if (p.isExpired()) {
-            if (map.remove(key, p)) markExpired(p.id());
+            if (map.remove(key, p)) markExpired(p);
             return Optional.empty();
         }
         return Optional.of(p);
@@ -258,12 +260,22 @@ final class PunishmentStore {
         if (l == null) return List.of();
         List<Punishment> out = new ArrayList<>();
         for (Punishment p : l) {
-            if (p.isExpired()) { l.remove(p); markExpired(p.id()); } else out.add(p);
+            if (p.isExpired()) { if (l.remove(p)) markExpired(p); } else out.add(p);
         }
         return out;
     }
 
     int warnCount(UUID uuid) { return activeWarns(uuid).size(); }
+
+    Long cumulativeWarnCount(UUID uuid) {
+        try {
+            return db.queryOne("SELECT COUNT(*) AS total FROM " + table + " WHERE uuid = ? AND type = 'WARN'",
+                    row -> row.getLong("total"), uuid.toString()).orElse(null);
+        } catch (SQLException e) {
+            module.logger().log(Level.WARNING, "无法查询累计警告次数", e);
+            return null;
+        }
+    }
 
     Collection<Punishment> activeBans() { return bans.values(); }
 
@@ -293,12 +305,17 @@ final class PunishmentStore {
 
     private <K> void sweep(Map<K, Punishment> map) {
         for (Map.Entry<K, Punishment> e : new ArrayList<>(map.entrySet())) {
-            if (e.getValue().isExpired() && map.remove(e.getKey(), e.getValue())) markExpired(e.getValue().id());
+            if (e.getValue().isExpired() && map.remove(e.getKey(), e.getValue())) markExpired(e.getValue());
         }
     }
 
-    private void markExpired(long id) {
-        write("expire #" + id, () -> db.update("UPDATE " + table + " SET active = 0 WHERE id = ? AND active = 1", resolve(id)));
+    private void markExpired(Punishment punishment) {
+        write("expire #" + punishment.id(), () -> {
+            if (db.update("UPDATE " + table + " SET active = 0 WHERE id = ? AND active = 1",
+                    resolve(punishment.id())) > 0) {
+                publishRevocation(punishment, "System", System.currentTimeMillis());
+            }
+        });
     }
 
     // ======================================================================
@@ -343,6 +360,11 @@ final class PunishmentStore {
      * 创建处罚（线程安全，不阻塞）。同类型旧的活跃处罚会被覆盖（标记撤销）。
      */
     Punishment create(Type type, UUID target, String name, String ip, String reason, String operator, Long durationMillis) {
+        return create(type, target, name, ip, reason, operator, durationMillis, false);
+    }
+
+    Punishment create(Type type, UUID target, String name, String ip, String reason, String operator, Long durationMillis,
+                      boolean persistWarning) {
         long now = System.currentTimeMillis();
         Long expires = (durationMillis == null || type == Type.KICK) ? null : now + durationMillis;
         boolean active = type != Type.KICK;
@@ -352,7 +374,10 @@ final class PunishmentStore {
             case BAN -> target == null ? null : bans.put(target, p);
             case IPBAN -> ip == null ? null : ipBans.put(ip, p);
             case MUTE -> target == null ? null : mutes.put(target, p);
-            case WARN -> { cachePut(p); yield null; }
+            case WARN -> {
+                if (!persistWarning) cachePut(p);
+                yield null;
+            }
             default -> null;
         };
         if (prev != null) {
@@ -361,12 +386,21 @@ final class PunishmentStore {
             write("override #" + prevId, () -> db.update("UPDATE " + table + " SET active = 0, revoked_by = ?, revoked_at = ? WHERE id = ?",
                     truncate(operator + " (覆盖)", 64), now, resolve(prevId)));
         }
-        write("insert #" + id, () -> insertWithRetry(p));
+        Punishment[] saved = {p};
+        var inserted = write("insert #" + id, () -> {
+            saved[0] = insertWithRetry(p);
+            if (persistWarning) cachePut(saved[0]);
+            module.publishPunishment(saved[0], saved[0].type().name(), saved[0].operator(), saved[0].createdAt());
+        });
+        if (persistWarning) {
+            inserted.join();
+            return saved[0];
+        }
         return p;
     }
 
     /** 写线程内执行：插入，主键冲突时换号重试（最多 3 次）。 */
-    private void insertWithRetry(Punishment original) throws SQLException {
+    private Punishment insertWithRetry(Punishment original) throws SQLException {
         Punishment p = original;
         for (int attempt = 0; ; attempt++) {
             try {
@@ -374,7 +408,7 @@ final class PunishmentStore {
                         p.id(), p.type().name(), p.target() == null ? null : p.target().toString(),
                         truncate(p.targetName(), 32), truncate(p.ip(), 64), truncate(p.reason(), 512), truncate(p.operator(), 64),
                         p.createdAt(), p.expiresAt(), p.active() ? 1 : 0, null, null, truncate(module.serverName(), 64));
-                return;
+                return p;
             } catch (SQLException e) {
                 if (attempt >= 3) throw e;
                 long max = db.queryOne("SELECT MAX(id) AS m FROM " + table, rs -> rs.getLong("m")).orElse(0L);
@@ -416,11 +450,19 @@ final class PunishmentStore {
         if (cached.isPresent()) {
             cacheRemove(cached.get());
             recentlyRevoked.add(cached.get().id());
-            write("revoke #" + id, () -> db.update(sql, op, now, resolve(id)));
+            write("revoke #" + id, () -> {
+                if (db.update(sql, op, now, resolve(id)) > 0) publishRevocation(cached.get(), operator, now);
+            });
             return true;
         }
         final int[] rows = {0};
-        CompletableFuture<Void> f = write("revoke #" + id, () -> rows[0] = db.update(sql, op, now, resolve(id)));
+        CompletableFuture<Void> f = write("revoke #" + id, () -> {
+            long resolved = resolve(id);
+            Optional<Punishment> previous = db.queryOne("SELECT " + COLUMNS + " FROM " + table
+                    + " WHERE id = ? AND active = 1", PunishmentStore::map, resolved);
+            rows[0] = db.update(sql, op, now, resolved);
+            if (rows[0] > 0) previous.ifPresent(p -> publishRevocation(p, operator, now));
+        });
         if (Bukkit.isPrimaryThread()) return false;
         try {
             f.get(10, TimeUnit.SECONDS);
@@ -430,13 +472,27 @@ final class PunishmentStore {
         }
     }
 
+    private void publishRevocation(Punishment punishment, String operator, long createdAt) {
+        String action = switch (punishment.type()) {
+            case MUTE -> "UNMUTE";
+            case BAN, IPBAN -> "UNBAN";
+            case WARN -> "UNWARN";
+            case KICK -> null;
+        };
+        long resolved = resolve(punishment.id());
+        Punishment saved = resolved == punishment.id() ? punishment : new Punishment(resolved, punishment.type(),
+                punishment.target(), punishment.targetName(), punishment.ip(), punishment.reason(),
+                punishment.operator(), punishment.createdAt(), punishment.expiresAt(),
+                punishment.active(), punishment.revokedBy());
+        if (action != null) module.publishPunishment(saved, action, operator, createdAt);
+    }
+
     /** 同步查询某玩家的全部历史（会阻塞，请在异步线程调用）。 */
     List<Punishment> historySync(UUID uuid) {
         try {
             return db.query("SELECT " + COLUMNS + " FROM " + table + " WHERE uuid = ? ORDER BY id DESC", PunishmentStore::map, uuid.toString());
         } catch (SQLException e) {
-            module.logger().log(Level.WARNING, "查询处罚历史失败", e);
-            return List.of();
+            throw new IllegalStateException("查询处罚历史失败", e);
         }
     }
 
