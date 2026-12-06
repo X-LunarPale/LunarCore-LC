@@ -32,7 +32,7 @@ COMMANDS = (("bind_prefix", "验证"), ("unbind_prefix", "解绑"),
 DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.6"
+VERSION = "2.3.7"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
@@ -54,8 +54,8 @@ CONFIG_SCHEMA = json.loads((Path(__file__).parent / "_conf_schema.json").read_te
 DEFAULT_ERROR_REPLY = CONFIG_SCHEMA["error_reply"]["default"]
 TEMPLATES = {key.removeprefix("template_"): spec for key, spec in CONFIG_SCHEMA.items()
              if key.startswith("template_")}
-TEMPLATE_SAMPLE = {"content": "**账号状态**\n👤 **账号**：`Player_Name`\n📋 **状态**：🟢 在线 · 已登录",
-                   "server_name": "LunaAzure · 琉月·冰澜", "player": "Player_Name",
+TEMPLATE_SAMPLE = {"content": "命令已处理。",
+                   "server_name": DEFAULT_SERVER_NAME, "player": "Player_Name",
                    "action": "禁言", "reason": "违反群聊规则", "operator": "管理员",
                    "created_at": "2026-12-04 12:00:00", "expires_at": "2026-12-04 13:00:00",
                    "duration": "1 小时", "status": "已处理", "sync_status": "已同步", "warning_count": "2",
@@ -74,12 +74,132 @@ TEMPLATE_SAMPLE = {"content": "**账号状态**\n👤 **账号**：`Player_Name`
                    "units": "2 小时 3 分钟", "remaining": "1 天", "qq": "示例 QQ",
                    "players": "Player_Name、Builder_02", "duration_line": "\n⏱ **时长**：1 小时",
                    "warning_line": "\n📋 **累计警告**：2 次"}
+TEMPLATE_FIELD_LABELS = {
+    "accounts": "账号列表", "action": "处罚动作", "amount": "时间数量", "command": "命令",
+    "conditions": "异常原因", "content": "消息正文", "count": "数量", "created_at": "发生时间",
+    "description": "举报内容", "details": "服务器详情", "duration": "时长", "duration_line": "时长行",
+    "elapsed_seconds": "持续秒数", "error_detail": "错误详情", "event_type": "事件类型",
+    "expires_at": "到期时间", "game_status": "游戏服结果", "group_reminder": "群提醒结果",
+    "group_status": "当前群结果", "last_normal": "上次正常时间", "maximum": "人数上限",
+    "metrics": "运行指标", "mspt": "MSPT", "online": "在线人数", "operator": "操作者",
+    "other_line": "其他群结果行", "player": "玩家名", "players": "玩家列表", "qq": "绑定 QQ",
+    "reason": "原因", "reason_line": "原因行", "remaining": "剩余时长", "report_id": "举报编号",
+    "reporter": "举报人", "resolution": "处理结果", "server_name": "服务器名称", "states": "账号状态",
+    "status": "状态", "sync_status": "同步结果", "target": "对象", "time": "时间", "tps": "TPS",
+    "units": "时长组合", "uptime": "运行时长", "value": "数值", "version": "游戏版本",
+    "warning_count": "累计警告次数", "warning_line": "警告次数行",
+}
 NUMERIC_SETTINGS = {
     "monitor_interval_seconds": (1, 60), "monitor_min_tps": (0, 20),
     "monitor_max_mspt": (1, 60000), "monitor_sustain_seconds": (1, 3600),
     "monitor_failure_seconds": (1, 3600), "monitor_cooldown_seconds": (1, 86400),
     "timeout_seconds": (1, 60),
 }
+
+
+def template_preview_scenarios():
+    def message(kind, **args):
+        return {"message_key": kind, "message_args": args}
+
+    def joined(separator, *items):
+        return {"items": list(items), "join": separator}
+
+    def scenario(label, **args):
+        return {"label": label, "args": args}
+
+    def wrapped(kind, scenarios):
+        return [scenario(example["label"], content=message(kind, **example["args"]))
+                for example in scenarios]
+
+    def duration(*units):
+        return message("status_duration", units=joined(" ", *(
+            message("status_duration_" + unit, amount=amount) for unit, amount in units)))
+
+    player = TEMPLATE_SAMPLE["player"]
+    reason = TEMPLATE_SAMPLE["reason"]
+    server_name = DEFAULT_SERVER_NAME
+    logged_in = message("status_online_logged_in")
+    offline = message("status_offline")
+    account_rows = [
+        scenario("在线且已登录", player=player, states=joined(" · ", logged_in)),
+        scenario("已冻结", player=player, states=joined(" · ", message("status_frozen"), offline)),
+        scenario("已封禁", player=player, states=joined(" · ",
+                 message("status_account_banned", reason=reason, remaining=duration(("day", 1))), offline)),
+    ]
+    account_scenarios = [scenario(example["label"], server_name=server_name,
+                         accounts=joined("\n\n", message("status_account_row", **example["args"])))
+                         for example in account_rows]
+
+    server_online = {
+        "online": 3, "maximum": 30, "tps": message("status_server_tps_value", value="19.90"),
+        "mspt": message("status_server_mspt_value", value="33.40"), "uptime": duration(("hour", 2), ("minute", 3)),
+        "version": message("status_server_version_value", version=TEMPLATE_SAMPLE["version"]),
+    }
+    unavailable = message("status_value_unavailable")
+    server_missing_metrics = {**server_online, "tps": unavailable, "mspt": unavailable}
+    server_scenarios = [
+        scenario("服务器在线", server_name=server_name, details=message("status_server_online", **server_online)),
+        scenario("数据暂不可用", server_name=server_name, details=message("status_server_stale")),
+        scenario("部分指标不可用", server_name=server_name,
+                 details=message("status_server_online", **server_missing_metrics)),
+    ]
+
+    lookup_rows = [
+        scenario("已绑定玩家", player=player, states=joined(" · ", logged_in),
+                 qq=message("status_lookup_qq_value", qq="示例 QQ")),
+        scenario("已禁言玩家", player="Builder_02", states=joined(" · ", offline,
+                 message("status_lookup_muted", reason=reason, remaining=duration(("minute", 30)))),
+                 qq=message("status_lookup_qq_unbound")),
+    ]
+    lookup_scenarios = [
+        scenario("已绑定玩家", server_name=server_name,
+                 players=joined("\n\n", message("mod_lookup_row", **lookup_rows[0]["args"]))),
+        scenario("多条查询结果", server_name=server_name,
+                 players=joined("\n\n", *(message("mod_lookup_row", **row["args"]) for row in lookup_rows))),
+    ]
+
+    alarm_time = {"time": TEMPLATE_SAMPLE["time"], "last_normal": TEMPLATE_SAMPLE["last_normal"]}
+    alarm_scenarios = [
+        scenario("性能下降", **alarm_time, elapsed_seconds=60,
+                 conditions=joined("；", message("alarm_low_tps"), message("alarm_high_mspt")),
+                 metrics=message("alarm_metrics", tps=14.2, mspt=85)),
+        scenario("心跳中断", **alarm_time, elapsed_seconds=15, conditions=message("alarm_heartbeat"),
+                 metrics=message("alarm_metrics_unavailable")),
+    ]
+    mute_scenarios = [
+        scenario("禁言成功", server_name=server_name, player=player, action=message("label_action_mute"),
+                 group_status=message("mute_applied"), game_status=message("mute_applied"),
+                 other_line=joined("\n", "", message("mute_other_line", sync_status=message("sync_success"))),
+                 reason_line=joined("\n", "", message("mute_reason_line", reason=reason))),
+        scenario("群权限不足", server_name=server_name, player=player, action=message("label_action_mute"),
+                 group_status=message("mute_native_failure", error_detail=message("sync_permission_denied")),
+                 game_status=message("mute_not_applied")),
+    ]
+    warning = message("warning", server_name=server_name, player=player, reason=reason, warning_count=2)
+    return {
+        "command": [
+            scenario("验证成功", content=message("auth_bind_success", player=player, command="验证")),
+            scenario("恢复成功", content=message("auth_recovery_success")),
+        ],
+        "lookup": wrapped("mod_lookup", lookup_scenarios),
+        "server_status": wrapped("status_server", server_scenarios),
+        "error": [scenario("管理操作繁忙", content=message("moderation_busy"))],
+        "status_account": account_scenarios,
+        "status_account_row": account_rows,
+        "status_server": server_scenarios,
+        "status_server_online": [scenario("指标齐全", **server_online),
+                                 scenario("部分指标不可用", **server_missing_metrics)],
+        "mod_lookup": lookup_scenarios,
+        "mod_lookup_row": lookup_rows,
+        "alarm_incident": alarm_scenarios,
+        "alarm": [*wrapped("alarm_incident", alarm_scenarios),
+                  scenario("测试告警", content=message("alarm_test", time=alarm_time["time"]))],
+        "mute_result": mute_scenarios,
+        "warning_route_result": [
+            scenario("已送达绑定群", content=warning, group_reminder=message("warning_route_delivered")),
+            scenario("玩家未绑定", content=warning, group_reminder=message("warning_route_unbound")),
+        ],
+    }
 
 
 def validate_settings(current, changes):
@@ -657,7 +777,8 @@ class QQAuthBridge(Star):
         return json_response({"types": [{"id": key, "label": spec["description"], "default": spec["default"],
                                          "fields": template_fields(key), "group": spec.get("group", "通用格式")}
                                         for key, spec in TEMPLATES.items()],
-                              "fields": list(TEMPLATE_FIELDS), "sample": TEMPLATE_SAMPLE},
+                              "fields": list(TEMPLATE_FIELDS), "sample": TEMPLATE_SAMPLE,
+                              "field_labels": TEMPLATE_FIELD_LABELS, "scenarios": template_preview_scenarios()},
                              headers={"Cache-Control": "no-store"})
 
     async def web_settings(self):

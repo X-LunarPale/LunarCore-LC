@@ -1,6 +1,6 @@
 # QQAuth for AstrBot
 
-Version 2.3.6 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
+Version 2.3.7 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
 The bridge supports all-group administration, punishment and report notifications, and QQ mute synchronization.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,

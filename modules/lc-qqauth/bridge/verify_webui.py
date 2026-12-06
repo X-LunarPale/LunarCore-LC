@@ -36,8 +36,125 @@ def load_fixture(root):
         missing = {field for _, field, _, _ in Formatter().parse(item["default"])
                    if field is not None and field not in sample}
         assert not missing, (item["id"], missing)
-    status["settings"].pop("template_punishment", None)
+    status["settings"].pop("template_status_account_row", None)
     return status, templates
+
+
+def exercise_templates(page, templates, session):
+    search = page.locator("#template-search")
+    template_list = page.locator("#template-list")
+    account = template_list.locator("button[data-template='status_account']")
+    name = page.locator("#template-name")
+    parts = page.locator("#template-parts")
+    heading = parts.locator("button[data-part='status_account']")
+    row = parts.locator("button[data-part='status_account_row']")
+    editor = page.locator("#template-editor")
+    preview = page.locator("#template-preview")
+    scenario = page.locator("#template-scenario")
+    reset = page.locator("#template-reset")
+    save = page.locator("#template-save")
+    if not save.count():
+        save = page.locator("#save")
+    calls = lambda: page.evaluate("window.__calls.length")
+    row_default = "👤 **账号**：{player}\n📋 **状态**：{states}"
+    heading_default = next(item["default"] for item in templates["types"] if item["id"] == "status_account")
+
+    expect(name).to_contain_text("账号状态")
+    expect(account).to_be_visible()
+    expect(editor).to_have_value(row_default)
+    expect(preview).to_contain_text("账号状态")
+    expect(preview).to_contain_text("Player_Name")
+    expect(preview).to_contain_text("已登录")
+    expect(scenario).to_have_value("0")
+    scenario.select_option("1")
+    expect(preview).to_contain_text("已冻结")
+    scenario.select_option("2")
+    expect(preview).to_contain_text("已封禁")
+    expect(save).to_be_disabled()
+
+    heading.click()
+    expect(editor).to_have_value(heading_default)
+    heading_draft = heading_default.replace("**账号状态**", "**账号概览**")
+    editor.fill(heading_draft)
+    row.click()
+    expect(editor).to_have_value(row_default)
+    expect(preview).to_contain_text("账号概览")
+    draft = "**玩家档案**：{player}\n📋 **状态**：{states}"
+    editor.fill(draft)
+    expect(preview).to_contain_text("玩家档案")
+    expect(preview).to_contain_text("已封禁")
+
+    cursor = draft.index("{player}")
+    editor.evaluate("(element, cursor) => element.setSelectionRange(cursor, cursor)", cursor)
+    page.locator("#template-variable").select_option("player")
+    expect(editor).to_have_value(draft[:cursor] + "{player}" + draft[cursor:])
+    editor.fill("<img src=x onerror=window.__xss=true>\n" + draft)
+    expect(preview).to_contain_text("<img")
+    expect(preview.locator("img")).to_have_count(0)
+    assert page.evaluate("window.__xss") is None
+    editor.fill(draft)
+    heading.click()
+    expect(editor).to_have_value(heading_draft)
+    reset.click()
+    expect(editor).to_have_value(heading_default)
+    expect(preview).to_contain_text("玩家档案")
+
+    page.locator("#template-all").click()
+    search.fill("TEMPLATE_COMMAND")
+    wrapper = template_list.locator("button[data-template='command']")
+    expect(wrapper).to_be_visible()
+    wrapper.click()
+    expect(editor).to_have_value("{content}")
+
+    search.fill("没有这个模板-qqauth-fixture")
+    expect(page.locator("#template-results")).to_contain_text("没有匹配")
+    expect(template_list.locator("button[data-template]")).to_have_count(0)
+    expect(editor).to_be_hidden()
+    calls_before_enter = calls()
+    search.press("Enter")
+    assert calls() == calls_before_enter
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "search overflow"
+    search.clear()
+    page.locator("#template-common").click()
+    account.click()
+    row.click()
+    expect(editor).to_have_value(draft)
+    expect(preview).to_contain_text("账号状态")
+    expect(preview).to_contain_text("玩家档案")
+
+    save.click()
+    expect(save).to_be_disabled()
+    saved = page.evaluate("window.__calls.at(-1).body")
+    assert {key: value for key, value in saved.items() if key.startswith("template_")} == {
+        "template_status_account_row": draft,
+    }
+
+    row.click()
+    editor.fill("{unknown_field}")
+    expect(page.locator("#template-error")).to_contain_text("未知字段")
+    assert editor.evaluate("element => !element.checkValidity()")
+    heading.click()
+    calls_before_invalid_save = calls()
+    save.click()
+    expect(editor).to_have_value("{unknown_field}")
+    expect(editor).to_be_focused()
+    assert calls() == calls_before_invalid_save
+    reset.click()
+    expect(editor).to_have_value(row_default)
+    expect(save).to_be_enabled()
+
+    session.fill("unsaved:GroupMessage:fixture")
+    page.get_by_role("button", name="刷新状态", exact=True).click()
+    expect(page.get_by_text("运行状态已更新", exact=True)).to_be_visible()
+    expect(session).to_have_value("unsaved:GroupMessage:fixture")
+    expect(editor).to_have_value(row_default)
+    save.click()
+    expect(save).to_be_disabled()
+    assert page.evaluate("window.__calls.at(-1).body.template_status_account_row") == row_default
+    expect(editor).to_have_value(row_default)
+    scenario.select_option("0")
+    expect(preview).to_contain_text("账号状态")
+    expect(preview).to_contain_text("已登录")
 
 
 def run(browser, width, view, status, templates):
@@ -77,12 +194,13 @@ def run(browser, width, view, status, templates):
     expect(page.get_by_role("heading", name="QQAuth 桥接配置", exact=True)).to_be_visible()
     expect(page.locator('input[name="qqauth_token"]')).to_have_value("")
     expect(page.locator('input[name="warn_prefix"]')).to_have_value("/警告")
-    expect(page.get_by_role("button", name="保存配置", exact=True)).to_be_disabled()
+    save = page.locator("#save")
+    expect(save).to_be_disabled()
     expect(page.get_by_role("button", name="发送测试告警", exact=True)).to_be_enabled()
     session = page.locator('input[name="monitor_session"]')
     session.fill("fixture:GroupMessage:other-management-fixture")
     expect(page.get_by_role("button", name="发送测试告警", exact=True)).to_be_disabled()
-    page.get_by_role("button", name="保存配置", exact=True).click()
+    save.click()
     expect(page.get_by_text("配置已保存，监控设置已应用", exact=True)).to_be_visible()
     calls = page.evaluate("window.__calls")
     assert calls[0]["endpoint"] == "settings"
@@ -98,87 +216,20 @@ def run(browser, width, view, status, templates):
     expect(page.get_by_text("机器人暂时离线", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="发送测试告警", exact=True)).to_be_enabled()
     page.locator('input[name="qqauth_token"]').fill("replacement-fixture")
-    page.get_by_role("button", name="保存配置", exact=True).click()
+    save.click()
     expect(page.get_by_text("配置已保存，监控设置已应用", exact=True)).to_be_visible()
     expect(page.locator('input[name="qqauth_token"]')).to_have_value("")
     assert page.evaluate("window.__calls.at(-1).body.qqauth_token") == "replacement-fixture"
-    template_type = page.locator("#template-type")
-    template_search = page.get_by_role("searchbox", name="搜索模板")
-    editor = page.locator("#template-editor")
-    reset = page.get_by_role("button", name="恢复当前模板默认内容")
-    results = page.locator("#template-results")
-    save = page.get_by_role("button", name="保存配置", exact=True)
-    expect(template_type.locator("option")).to_have_count(len(templates["types"]))
-    expect(template_type.locator("optgroup")).to_have_count(
-        len({item.get("group") or "通用消息" for item in templates["types"]}))
-    expect(results).to_have_text(f'{len(templates["types"])} 条模板')
-    template_type.select_option("warning")
-    expect(page.locator("#template-preview")).to_contain_text("2 次")
-    template_search.fill("TEMPLATE_PUNISHMENT")
-    expect(template_type).to_have_value("punishment")
-    expect(save).to_be_disabled()
-    expect(page.locator("#template-preview")).to_contain_text("Player_Name")
-    expect(reset).to_be_disabled()
-    editor.fill("<img src=x onerror=window.__xss=true>\n**{player}**")
-    expect(page.locator("#template-preview")).to_contain_text("<img")
-    assert page.locator("#template-preview img").count() == 0
-    assert page.evaluate("window.__xss") is None
-    expect(page.locator("#template-preview strong")).to_have_text("Player_Name")
-    template_search.fill("没有这个模板-qqauth-fixture")
-    expect(results).to_have_text("没有匹配的消息模板")
-    expect(template_type).to_be_disabled()
-    expect(editor).to_be_disabled()
-    expect(reset).to_be_disabled()
-    expect(save).to_be_enabled()
-    calls_before_enter = page.evaluate("window.__calls.length")
-    template_search.press("Enter")
-    assert page.evaluate("window.__calls.length") == calls_before_enter
-    template_search.clear()
-    template_type.select_option("punishment")
-    expect(editor).to_have_value("<img src=x onerror=window.__xss=true>\n**{player}**")
-    save.click()
-    expect(page.get_by_text("配置已保存，监控设置已应用", exact=True)).to_be_visible()
-    assert "<img" in page.evaluate("window.__calls.at(-1).body.template_punishment")
-    assert page.evaluate("""Object.keys(window.__calls.at(-1).body)
-        .filter(key => key.startsWith("template_"))""") == ["template_punishment"]
-    expect(save).to_be_disabled()
-    template_type.select_option("error")
-    editor.fill("{unknown_field}")
-    expect(page.locator("#template-error")).to_contain_text("未知字段")
-    assert editor.evaluate("element => !element.checkValidity()")
-    template_search.fill("TEMPLATE_PUNISHMENT")
-    calls_before_invalid_save = page.evaluate("window.__calls.length")
-    save.click()
-    expect(template_type).to_have_value("error")
-    expect(template_search).to_have_value("")
-    expect(editor).to_be_focused()
-    assert page.evaluate("window.__calls.length") == calls_before_invalid_save
-    reset.click()
-    expect(editor).to_have_value("{content}")
-    expect(save).to_be_disabled()
-    template_type.select_option("punishment")
-    reset.click()
-    expect(page.locator("#template-preview")).to_contain_text("处罚通知")
-    session.fill("unsaved:GroupMessage:fixture")
-    page.get_by_role("button", name="刷新状态", exact=True).click()
-    expect(page.get_by_text("运行状态已更新", exact=True)).to_be_visible()
-    expect(session).to_have_value("unsaved:GroupMessage:fixture")
-    expect(page.locator("#template-preview")).to_contain_text("处罚通知")
-    save.click()
-    expect(save).to_be_disabled()
-    assert page.evaluate("window.__calls.at(-1).body.template_punishment") == next(
-        item["default"] for item in templates["types"] if item["id"] == "punishment")
-    expect(reset).to_be_disabled()
-    template_search.fill("觉不匹配-qqauth-fixture")
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "search overflow"
-    template_search.clear()
-    template_type.select_option("punishment")
+    exercise_templates(page, templates, session)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "horizontal overflow"
     assert not errors, errors
     page.screenshot(path=str(OUTPUT / f"settings-{width}.png"), full_page=True)
+    page.locator("section[aria-labelledby='templates-title']").screenshot(
+        path=str(OUTPUT / f"templates-{width}.png"))
     print(json.dumps({"width": width, "save": True, "testAlert": True, "secretInputCleared": True,
                       "unsavedChangesPreserved": True, "templatePreview": True, "htmlInjectionBlocked": True,
                       "templates": len(templates["types"]), "searchAndReset": True,
+                      "messageParts": True, "scenarios": True, "variableInsertion": True,
                       "horizontalOverflow": False, "pageErrors": errors}))
     context.close()
 

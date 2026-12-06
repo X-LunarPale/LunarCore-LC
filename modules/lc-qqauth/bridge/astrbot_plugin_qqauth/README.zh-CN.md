@@ -1,6 +1,6 @@
 # QQAuth 的 AstrBot 插件
 
-2.3.6 支持在 AstrBot 配置中编辑 QQ 默认消息，对应 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
+2.3.7 支持在 AstrBot 配置中编辑 QQ 默认消息，对应 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
 
 ## 安装
 

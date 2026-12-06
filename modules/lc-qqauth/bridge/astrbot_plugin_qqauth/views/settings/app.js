@@ -10,15 +10,39 @@ let busy = false;
 let baseline = {};
 let savedSession = "";
 let templates = null;
-let preferredTemplate = "";
+let browseAll = false;
+let selectedMessage = "status_account";
+let selectedPart = "";
+let scenarioIndex = 0;
+const templateCatalog = new Map();
 const templateDrafts = new Map();
 const templateSearch = document.getElementById("template-search");
-const templateType = document.getElementById("template-type");
+const templateCommon = document.getElementById("template-common");
+const templateAll = document.getElementById("template-all");
+const templateList = document.getElementById("template-list");
+const templateDetail = document.getElementById("template-detail");
+const templateParts = document.getElementById("template-parts");
+const templateScenario = document.getElementById("template-scenario");
 const templateEditor = document.getElementById("template-editor");
+const templateVariable = document.getElementById("template-variable");
 const templateReset = document.getElementById("template-reset");
+const templateSave = document.getElementById("template-save");
 const templatePreview = document.getElementById("template-preview");
 const templateError = document.getElementById("template-error");
-const templateFields = document.getElementById("template-fields");
+
+const commonMessages = ["status_account", "status_server", "auth_bind_success", "warning",
+  "mute_result", "player_mute_notice", "punishment", "report_created", "report_closed", "alarm_incident"];
+const defaultParts = {
+  status_account: "status_account_row",
+  status_server: "status_server_online",
+  mod_lookup: "mod_lookup_row",
+};
+const partNames = {
+  status_account_row: "账号与状态",
+  status_server_online: "在线明细",
+  status_server_stale: "不可用提示",
+  mod_lookup_row: "玩家信息",
+};
 
 const commands = [
   ["bind_prefix", "绑定", "/验证"],
@@ -61,14 +85,19 @@ function values() {
 }
 
 function inlineMarkdown(element, text) {
-  const pattern = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
+  const unescape = value => value.replace(/\\([\\`*_{}\[\]()<>#+.!|~-])/g, "$1");
+  const pattern = /\\([\\`*_{}\[\]()<>#+.!|~-])|(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     element.append(document.createTextNode(text.slice(last, match.index)));
-    const code = match[0].startsWith("`");
-    const part = document.createElement(code ? "code" : "strong");
-    part.textContent = match[0].slice(code ? 1 : 2, code ? -1 : -2);
-    element.append(part);
+    if (match[1]) {
+      element.append(document.createTextNode(match[1]));
+    } else {
+      const code = match[2].startsWith("`");
+      const part = document.createElement(code ? "code" : "strong");
+      part.textContent = unescape(match[2].slice(code ? 1 : 2, code ? -1 : -2));
+      element.append(part);
+    }
     last = match.index + match[0].length;
   }
   element.append(document.createTextNode(text.slice(last)));
@@ -76,8 +105,8 @@ function inlineMarkdown(element, text) {
 
 const templateTokens = /\{\{|\}\}|\{([a-z_][a-z0-9_]*)\}|[{}]/g;
 
-function currentTemplate() {
-  return templates.types.find(item => item.id === templateType.value);
+function fieldsFor(template) {
+  return template.fields ?? templates.fields;
 }
 
 function templateProblem(source, allowedFields) {
@@ -88,106 +117,200 @@ function templateProblem(source, allowedFields) {
   return "";
 }
 
-function previewTemplate(template) {
-  const source = templateEditor.value;
-  const allowedFields = template.fields ?? templates.fields;
-  const error = templateProblem(source, allowedFields);
-  templateError.textContent = error;
-  templateEditor.setCustomValidity(error);
-  templateReset.disabled = source === template.default;
+function exampleScenarios() {
+  return templates.scenarios?.[selectedMessage] ?? [];
+}
+
+function renderExample(id, args) {
+  const template = templateCatalog.get(id);
+  if (!template) return "";
+  const fields = fieldsFor(template);
+  const draft = templateDrafts.get(id);
+  const source = templateProblem(draft, fields) ? template.default : draft;
   const sample = { ...templates.sample, ...template.sample };
-  const rendered = source.replace(templateTokens, (token, field) => {
+  function renderArg(value) {
+    if (Array.isArray(value?.items)) return value.items.map(renderArg).join(value.join ?? "\n\n");
+    if (value?.message_key) return renderExample(value.message_key, value.message_args);
+    return String(value ?? "");
+  }
+  return source.replace(templateTokens, (token, field) => {
     if (token === "{{") return "{";
     if (token === "}}") return "}";
-    return allowedFields.includes(field) ? String(sample[field] ?? token) : token;
+    if (!fields.includes(field)) return token;
+    return args ? renderArg(args[field]) : String(sample[field] ?? token);
   });
+}
+
+function previewTemplate() {
+  const part = templateCatalog.get(selectedPart);
+  const error = templateProblem(templateEditor.value, fieldsFor(part));
+  templateError.textContent = error;
+  templateError.hidden = !error;
+  templateEditor.setCustomValidity(error);
+  templateReset.disabled = templateEditor.value === part.default;
+  const rendered = renderExample(selectedMessage, exampleScenarios()[scenarioIndex]?.args);
   templatePreview.replaceChildren();
   if (!rendered) return;
-  for (const block of rendered.split(/\n\s*\n/)) {
-    const heading = /^(#{1,6})\s+/.test(block);
-    const element = document.createElement(heading ? "h3" : "p");
-    inlineMarkdown(element, heading ? block.replace(/^#{1,6}\s+/, "") : block);
+  for (const block of rendered.trim().split(/\n\s*\n|(?=\n#{1,6}\s)/)) {
+    const heading = block.trimStart().match(/^#{1,6}\s+([^\n]+)(?:\n|$)/);
+    if (heading) {
+      const title = document.createElement("h4");
+      inlineMarkdown(title, heading[1]);
+      templatePreview.append(title);
+    }
+    const text = heading ? block.trimStart().slice(heading[0].length) : block;
+    if (!text) continue;
+    const element = document.createElement("p");
+    inlineMarkdown(element, text);
     templatePreview.append(element);
   }
 }
 
-function selectTemplate() {
-  const template = currentTemplate();
-  templateEditor.disabled = !template;
-  if (!template) {
-    templateEditor.value = "";
-    templateEditor.setCustomValidity("");
-    templateReset.disabled = true;
-    templateError.textContent = "";
-    templateFields.replaceChildren();
-    templatePreview.replaceChildren();
-    return;
+function selectPart(id) {
+  selectedPart = id;
+  const template = templateCatalog.get(id);
+  templateEditor.value = templateDrafts.get(id);
+  for (const button of templateParts.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.part === id));
   }
-  templateEditor.value = templateDrafts.get(template.id);
-  const labels = (template.fields ?? templates.fields).map(field => {
-    const label = document.createElement("span");
-    label.textContent = "{" + field + "}";
-    return label;
-  });
-  templateFields.replaceChildren(...labels);
-  previewTemplate(template);
+  const fields = fieldsFor(template);
+  templateVariable.replaceChildren(new Option("插入变量", ""), ...fields.map(field => {
+    const option = new Option(templates.field_labels?.[field] ?? field, field);
+    option.title = `{${field}}`;
+    return option;
+  }));
+  templateVariable.hidden = !fields.length;
+  previewTemplate();
+}
+
+function messageParts() {
+  const ids = new Set([selectedMessage]);
+  function addPart(value) {
+    if (Array.isArray(value?.items)) value.items.forEach(addPart);
+    else if (templateCatalog.has(value?.message_key)) ids.add(value.message_key);
+  }
+  Object.values(exampleScenarios()[scenarioIndex]?.args ?? {}).forEach(addPart);
+  return [...ids];
+}
+
+function renderParts() {
+  const ids = messageParts();
+  templateParts.hidden = ids.length === 1;
+  const preferred = defaultParts[selectedMessage];
+  templateParts.replaceChildren(...ids.map(id => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.part = id;
+    button.textContent = id === selectedMessage ? (preferred ? "标题与服务器名" : "消息正文")
+      : partNames[id] ?? templateCatalog.get(id).label;
+    return button;
+  }));
+  if (ids.includes(selectedPart)) selectPart(selectedPart);
+  else if (ids.includes(preferred)) selectPart(preferred);
+  else selectPart(preferred && ids.length > 1 ? ids[1] : selectedMessage);
+}
+
+function selectMessage(id) {
+  if (id !== selectedMessage) {
+    selectedMessage = id;
+    selectedPart = "";
+    scenarioIndex = 0;
+  }
+  for (const button of templateList.querySelectorAll("button")) {
+    button.setAttribute("aria-current", String(button.dataset.template === id));
+  }
+  document.getElementById("template-name").textContent = templateCatalog.get(id).label;
+  const scenarios = exampleScenarios();
+  document.getElementById("template-scenarios").hidden = scenarios.length < 2;
+  templateScenario.replaceChildren(...scenarios.map((item, index) => new Option(item.label, index)));
+  templateScenario.value = String(scenarioIndex);
+  renderParts();
 }
 
 function filterTemplates() {
   const query = templateSearch.value.trim().normalize("NFKC").toLowerCase();
   const terms = query.split(/\s+/);
-  const matches = templates.types.filter(item => {
-    if (!query) return true;
+  const all = browseAll || !!query;
+  const matches = all ? templates.types.filter(item => {
     const text = `${item.label} ${item.group ?? ""} template_${item.id} ${item.default}`
       .normalize("NFKC").toLowerCase();
-    return terms.every(term => text.includes(term));
-  });
+    return !query || terms.every(term => text.includes(term));
+  }) : commonMessages.map(id => templateCatalog.get(id)).filter(Boolean);
+  templateCommon.setAttribute("aria-pressed", String(!all));
+  templateAll.setAttribute("aria-pressed", String(all));
+  templateList.replaceChildren();
   const groups = new Map();
-  const active = templateType.value;
   for (const item of matches) {
-    const label = item.group || "通用消息";
-    if (!groups.has(label)) {
-      const group = document.createElement("optgroup");
-      group.label = label;
-      groups.set(label, group);
-    }
-    const option = document.createElement("option");
-    option.value = item.id;
-    option.textContent = item.label;
-    groups.get(label).append(option);
+    const label = all ? item.group || "通用格式" : "";
+    if (!groups.has(label)) groups.set(label, []);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.template = item.id;
+    button.textContent = item.label;
+    groups.get(label).push(button);
   }
-  templateType.replaceChildren(...groups.values());
-  templateType.disabled = !matches.length;
-  const match = matches.find(item => item.id === preferredTemplate)
-    ?? matches.find(item => item.id === active)
-    ?? matches[0];
-  templateType.value = match?.id ?? "";
+  for (const [label, buttons] of groups) {
+    if (label) {
+      const heading = document.createElement("h4");
+      heading.textContent = label;
+      templateList.append(heading);
+    }
+    templateList.append(...buttons);
+  }
+  const match = matches.find(item => item.id === selectedMessage) ?? matches[0];
+  templateDetail.hidden = !match;
+  templateEditor.disabled = !match;
   document.getElementById("template-results").textContent = matches.length
-    ? `${matches.length} 条模板`
+    ? `${matches.length} 条${all ? "消息" : "常用消息"}`
     : "没有匹配的消息模板";
-  selectTemplate();
+  if (match) selectMessage(match.id);
 }
 
 function updateTemplateDraft() {
-  const template = currentTemplate();
-  if (!template) return;
-  templateDrafts.set(template.id, templateEditor.value);
-  previewTemplate(template);
+  templateDrafts.set(selectedPart, templateEditor.value);
+  previewTemplate();
+  updateControls();
 }
 
 templateSearch.addEventListener("input", filterTemplates);
 templateSearch.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.isComposing) event.preventDefault();
 });
-templateType.addEventListener("change", () => {
-  preferredTemplate = templateType.value;
-  selectTemplate();
+for (const button of [templateCommon, templateAll]) {
+  button.addEventListener("click", () => {
+    browseAll = button === templateAll;
+    templateSearch.value = "";
+    filterTemplates();
+  });
+}
+templateList.addEventListener("click", event => {
+  const button = event.target.closest("button[data-template]");
+  if (button) selectMessage(button.dataset.template);
+});
+templateParts.addEventListener("click", event => {
+  const button = event.target.closest("button[data-part]");
+  if (button) selectPart(button.dataset.part);
+});
+templateScenario.addEventListener("change", () => {
+  scenarioIndex = Number(templateScenario.value);
+  renderParts();
+});
+templateVariable.addEventListener("change", () => {
+  const field = templateVariable.value;
+  if (!field) return;
+  const token = `{${field}}`;
+  const { selectionStart, selectionEnd, value, maxLength } = templateEditor;
+  if (value.length - selectionEnd + selectionStart + token.length <= maxLength) {
+    templateEditor.setRangeText(token, selectionStart, selectionEnd, "end");
+    updateTemplateDraft();
+  }
+  templateVariable.value = "";
+  templateEditor.focus();
 });
 templateEditor.addEventListener("input", updateTemplateDraft);
 templateReset.addEventListener("click", () => {
-  templateEditor.value = currentTemplate().default;
+  templateEditor.value = templateCatalog.get(selectedPart).default;
   updateTemplateDraft();
-  updateControls();
 });
 
 function dirty() {
@@ -199,6 +322,7 @@ function updateControls() {
   fields.disabled = !loaded || busy;
   refresh.disabled = !loaded || busy;
   save.disabled = !loaded || busy || !changed;
+  templateSave.disabled = save.disabled;
   testAlert.disabled = !loaded || busy || changed || !savedSession;
   testAlert.title = changed ? "保存更改后可发送测试告警" : !savedSession ? "请先保存管理组会话" : "";
   document.getElementById("save-state").textContent = busy ? "正在处理" : changed ? "有未保存的更改" : "配置已保存";
@@ -280,9 +404,14 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!form.reportValidity()) return;
   const invalid = templates.types.find(item =>
-    templateProblem(templateDrafts.get(item.id), item.fields ?? templates.fields));
+    templateProblem(templateDrafts.get(item.id), fieldsFor(item)));
   if (invalid) {
-    preferredTemplate = invalid.id;
+    if (!messageParts().includes(invalid.id)) {
+      selectedMessage = invalid.id;
+      scenarioIndex = 0;
+    }
+    if (!commonMessages.includes(selectedMessage)) browseAll = true;
+    selectedPart = invalid.id;
     templateSearch.value = "";
     filterTemplates();
     templateEditor.reportValidity();
@@ -321,6 +450,7 @@ try {
   if (!bridge) throw new Error("请从 AstrBot 的插件可视化视图打开此页面");
   await bridge.ready();
   templates = await bridge.apiGet("templates");
+  for (const item of templates.types) templateCatalog.set(item.id, item);
   fill(await bridge.apiGet("status"));
   message("");
   updateControls();
