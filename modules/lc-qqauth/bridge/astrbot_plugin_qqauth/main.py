@@ -32,7 +32,7 @@ COMMANDS = (("bind_prefix", "验证"), ("unbind_prefix", "解绑"),
 DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.7"
+VERSION = "2.3.8"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
@@ -175,7 +175,9 @@ def template_preview_scenarios():
                  group_status=message("mute_native_failure", error_detail=message("sync_permission_denied")),
                  game_status=message("mute_not_applied")),
     ]
-    warning = message("warning", server_name=server_name, player=player, reason=reason, warning_count=2)
+    warning_receipt = message("mod_result_warn", server_name=server_name, reason=reason,
+                              player=message("warning_unbound_player"),
+                              warning_line=message("mod_warn_count", count=2))
     return {
         "command": [
             scenario("验证成功", content=message("auth_bind_success", player=player, command="验证")),
@@ -196,8 +198,8 @@ def template_preview_scenarios():
                   scenario("测试告警", content=message("alarm_test", time=alarm_time["time"]))],
         "mute_result": mute_scenarios,
         "warning_route_result": [
-            scenario("已送达绑定群", content=warning, group_reminder=message("warning_route_delivered")),
-            scenario("玩家未绑定", content=warning, group_reminder=message("warning_route_unbound")),
+            scenario("已送达玩家交流群", content=warning_receipt, group_reminder=message("warning_route_delivered")),
+            scenario("缺少群成员身份", content=warning_receipt, group_reminder=message("warning_route_unmapped")),
         ],
     }
 
@@ -836,17 +838,10 @@ class QQAuthBridge(Star):
             markdown(True)
         return result
 
-    async def _respond(self, event, text, mention=""):
+    async def _respond(self, event, text):
         platform = self._platform(platform_id(event))
         if self._adapter_name(platform) not in ("qq_official", "qq_official_webhook"):
-            if mention:
-                result = event.chain_result([At(qq=mention), Plain("\n" + text)])
-                markdown = getattr(result, "use_markdown", None)
-                if callable(markdown):
-                    markdown(True)
-                yield result
-            else:
-                yield self._reply(event, text)
+            yield self._reply(event, text)
             return
         group = str(event.get_group_id() or "")
         target = group or str(event.get_sender_id() or "")
@@ -857,8 +852,6 @@ class QQAuthBridge(Star):
         try:
             if not target or not message_id:
                 raise SyncUnavailable("unmapped")
-            if mention:
-                text = self._official_mention(mention, text)
             await self._strict_markdown(platform, target, text, group=bool(group), message_id=message_id)
             self._last_reply_error = None
         except Exception as error:
@@ -1029,19 +1022,18 @@ class QQAuthBridge(Star):
                         if command["action"] in ("mute", "unmute"):
                             response = await self._group_mute_command(payload)
                         elif command["action"] == "warn":
-                            response = await self._group_warn_command(payload)
+                            response = await self._group_warn_command(payload, message_id=message_id)
                         else:
                             response = await asyncio.to_thread(self._post_moderation, payload)
                     data = response.get("data") if isinstance(response.get("data"), dict) else {}
                     silent = command["action"] in ("kick", "unban") and bool(data.get("id"))
                     if response.get("handled") is True and response.get("reply") and not silent and not self._closed:
                         kind = "lookup" if command["action"] == "lookup" else "command"
-                        text = self._bridge_reply(response)
-                        if response.get("status") != "warned":
-                            text = render_template(self.config, kind,
-                                                   {**notification_data(data, self.config), "content": text})
+                        text = render_template(self.config, kind,
+                                               {**notification_data(data, self.config),
+                                                "content": self._bridge_reply(response)})
                         if text:
-                            async for result in self._respond(event, text, response.get("warning_mention", "")):
+                            async for result in self._respond(event, text):
                                 yield result
                 except Exception as error:
                     logger.warning("QQAuth 管理桥接：" + failure_reason(error))
@@ -1132,59 +1124,86 @@ class QQAuthBridge(Star):
     def _post_moderation(self, payload):
         return self._request_json(payload, endpoint="moderation")
 
-    async def _group_warn_command(self, payload):
+    async def _group_warn_command(self, payload, *, message_id):
         async with self._sync_lock:
             request_id = payload["request_id"]
             if request_id in self._group_commands:
-                return self._group_commands[request_id]
+                return {**self._group_commands[request_id], "reply": ""}
             response = await asyncio.to_thread(self._post_moderation, payload)
             data = response.get("data")
-            if not isinstance(data, dict):
+            if response.get("ok") is not True or not isinstance(data, dict):
                 return response
             outcome = response.get("status")
             pid, group = payload["platform_id"], payload["group_id"]
-            mentioned = payload["target_type"] == "qq"
-            mention = payload["target"] if mentioned else ""
-            identity = None
-            if outcome == "unbound" and mentioned:
-                identity = f"{pid}:{group}:{mention}"
+            qq_only = outcome == "unbound" and payload["target_type"] == "qq"
+            if qq_only:
+                identity = f"{pid}:{group}:{payload['target']}"
                 count = self._group_warning_counts.get(identity, 0) + 1
                 data = {**data, "player": local_template(self.config, "warning_unbound_player"),
                         "warning_count": count,
                         "reason": payload.get("reason") or local_template(self.config, "warning_default_reason")}
-            elif outcome != "applied" or type(data.get("warning_count")) is not int:
+                self._group_warning_counts[identity] = count
+            elif outcome != "applied":
                 return response
 
-            text = render_template(self.config, "warning", data)
-            if identity:
-                self._group_warning_counts[identity] = data["warning_count"]
-            if not mentioned:
-                bindings = data.get("bindings", [])
-                originals = {(binding.get("group"), binding.get("qq")) for binding in bindings
-                             if isinstance(binding, dict)}
-                destinations = [(bot, room, user) for bot, room, user in self._binding_targets(bindings).values()
-                                if (room, user) in originals]
-                here = {user for bot, room, user in destinations if (bot, room) == (pid, group)}
-                if len(here) == 1:
-                    mention = next(iter(here))
-                else:
-                    text = await self._warn_bound_group(text, destinations, bound=bool(bindings))
-            return self._remember_group_command(request_id, {**response, "status": "warned", "reply": text,
-                                                            "warning_mention": mention, "data": data})
+            # Duplicate QQ events must not count or notify twice.
+            result = self._remember_group_command(request_id, {"ok": True, "handled": True,
+                "status": "warned", "reply": "", "data": data})
+            origin = f"{pid}:GroupMessage:{group}"
+            staff_session = str(self.config.get("monitor_session", "")).strip()
+            player_session = str(self.config.get("player_mute_notice_session", "")).strip() or origin
+            warning_status = "warning_route_unmapped"
+            if player_session != staff_session:
+                mention = self._warning_recipient(payload, data.get("bindings"), player_session)
+                if mention or not qq_only:
+                    display_count = data.get("warning_count")
+                    if display_count is None:
+                        display_count = local_template(self.config, "status_value_unavailable")
+                    text = render_template(self.config, "warning", {**data, "warning_count": display_count})
+                    try:
+                        if await self._send_group_markdown(player_session, text, True, mention=mention,
+                                message_id=message_id if player_session == origin else None) is False:
+                            raise SyncUnavailable("unmapped")
+                        self._last_reply_error = None
+                        if mention:
+                            warning_status = "warning_route_delivered"
+                    except Exception as error:
+                        warning_status = "warning_route_failed"
+                        self._last_reply_error = "玩家交流群警告未送达：" + delivery_failure(error)
+                        logger.warning(self._last_reply_error)
 
-    async def _warn_bound_group(self, text, destinations, *, bound):
-        if len(destinations) != 1:
-            outcome = "warning_route_unmapped" if bound else "warning_route_unbound"
-        else:
-            bot, room, user = destinations[0]
-            outcome = "warning_route_failed"
-            try:
-                if await self._send_group_markdown(f"{bot}:GroupMessage:{room}", text, True, mention=user) is not False:
-                    outcome = "warning_route_delivered"
-            except Exception as error:
-                logger.warning("QQAuth 绑定群警告通知未送达：" + type(error).__name__)
-        return render_template(self.config, "warning_route_result",
-                               {"content": text, "group_reminder": local_template(self.config, outcome)})
+            # Bound warnings already have a durable management notification in the game outbox.
+            if qq_only and staff_session:
+                warning_line = local_template(self.config, "mod_warn_count", count=count)
+                text = render_template(self.config, "mod_result_warn",
+                                       {**data, "warning_line": RenderedMarkdown("\n" + warning_line.lstrip("\n"))})
+                receipt = render_template(self.config, "warning_route_result",
+                    {"content": text, "group_reminder": local_template(self.config, warning_status)})
+                try:
+                    if await self._send_alert(receipt) is False:
+                        raise SyncUnavailable("unmapped")
+                    self._last_alert_at = time.time()
+                    self._last_alert_error = None
+                except Exception as error:
+                    self._last_alert_error = "管理组警告结果未送达：" + delivery_failure(error)
+                    logger.warning(self._last_alert_error)
+            return result
+
+    def _warning_recipient(self, payload, bindings, session):
+        pid, _, _ = session.partition(":GroupMessage:")
+        onebot = self._adapter_name(self._platform(pid)) == "aiocqhttp"
+        if payload["target_type"] == "qq":
+            source = payload["platform_id"]
+            target = payload["target"]
+            if pid == source or (onebot and target.isdecimal()
+                                 and self._adapter_name(self._platform(source)) == "aiocqhttp"):
+                return target
+        # QQ Official OpenIDs belong to a single app. OneBot numeric QQ IDs are portable.
+        users = {user for bot, _, user in self._binding_targets(bindings).values()
+                 if bot == pid or (onebot and self._adapter_name(self._platform(bot)) == "aiocqhttp")}
+        if len(users) == 1:
+            return next(iter(users))
+        return ""
 
     def _group_mute_reply(self, payload, data, group_status, game_status, other_status=""):
         action = payload["action"].upper()
@@ -1399,7 +1418,7 @@ class QQAuthBridge(Star):
         return await self._send_group_markdown(str(self.config["monitor_session"]).strip(), text,
                                                self.config.get("monitor_qq_official_group", False))
 
-    async def _send_group_markdown(self, session, text, restore_official_route=False, mention=""):
+    async def _send_group_markdown(self, session, text, restore_official_route=False, mention="", *, message_id=None):
         pid, separator, group_openid = session.partition(":GroupMessage:")
         platform = self._platform(pid)
         adapter = self._adapter_name(platform)
@@ -1415,7 +1434,8 @@ class QQAuthBridge(Star):
             if not separator or getattr(platform, "_session_scene", {}).get(group_openid) != "group":
                 raise SyncUnavailable("unmapped")
             proactive = getattr(platform, "_allow_group_proactive_send", False)
-            message_id = None if proactive else getattr(platform, "_session_last_message_id", {}).get(group_openid)
+            if not message_id and not proactive:
+                message_id = getattr(platform, "_session_last_message_id", {}).get(group_openid)
             if not proactive and not message_id:
                 raise SyncUnavailable("permission_denied")
             if mention:

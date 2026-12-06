@@ -1,6 +1,6 @@
 # QQAuth for AstrBot
 
-Version 2.3.7 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
+Version 2.3.8 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
 The bridge supports all-group administration, punishment and report notifications, and QQ mute synchronization.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
@@ -63,8 +63,11 @@ Use `cx <@mention or player>`, `/mute <target> <duration> [reason]`,
 Mentions use typed `At.qq` components, never display text pretending to be a QQ identity.
 
 Omitting the ban duration makes the game ban permanent. Use `--` before a permanent ban reason starting with a number.
-Warnings send a message and show the player's cumulative warning count. A mentioned QQ member without a game binding
-receives a warning in the issuing group with a separate count for that group. Edit `template_warning` in the Markdown template editor.
+The management group receives the warning result. The group set in `player_mute_notice_session`
+receives the public `template_warning` message with the warning count and a native mention
+when the receiving bot knows the member's identity. QQ-only warnings count separately per group.
+QQ Official bots use app-specific identities. A warning by player name with only a different
+app's binding available displays the player's game name in the public notice.
 
 Bot administrators, genuine adapter-supplied group owners/admins, or game-server
 administrators may act; the game server makes the final authorization decision.

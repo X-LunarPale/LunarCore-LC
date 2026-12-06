@@ -22,6 +22,9 @@ api.logger = types.SimpleNamespace(info=lambda _: None, warning=warnings.append)
 events = types.ModuleType("astrbot.api.event")
 events.AstrMessageEvent = object
 class MessageChain:
+    def at(self, name, qq):
+        self.mention = At(qq)
+        return self
     def message(self, text):
         self.text = text
         return self
@@ -594,66 +597,166 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(["bound", "other"], payloads[0]["binding_groups"])
         self.assertTrue(plugin._state_path.is_file())
 
+    @classmethod
+    def official_platform(cls, proactive=True):
+        platform = cls.platform("qq_official")
+        platform._session_scene = {}
+        platform.remember_session_scene = platform._session_scene.__setitem__
+        platform._allow_group_proactive_send = proactive
+        return platform
+
+    @staticmethod
+    def applied_warning(bindings, count=4):
+        return {"ok": True, "handled": True, "status": "applied",
+                "reply": "**处罚结果**\n已警告",
+                "message_key": "mod_result_warn",
+                "message_args": {"server_name": "Test Realm", "player": "PlayerName", "reason": "刷屏",
+                                 "warning_line": {"message_key": "mod_warn_count", "message_args": {"count": count}}},
+                "data": {"id": "warn-entry", "action": "WARN", "server_name": "Test Realm",
+                         "player": "PlayerName", "reason": "刷屏", "warning_count": count,
+                         "operator": "QQ:12345", "created_at": 1796356800000, "expires_at": 0,
+                         "bindings": bindings}}
+
     async def test_unbound_warning_counts_persist_and_require_server_authorization(self):
-        platform = self.platform("qq_official")
-        plugin = self.plugin(platforms={"bot": platform})
-        calls, sent = [], []
+        platform = self.official_platform(proactive=False)
+        config = {"player_mute_notice_session": "bot:GroupMessage:other",
+                  "monitor_session": "staff:GroupMessage:management",
+                  "template_mod_result_warn": "**管理组警告结果** {player}{warning_line}"}
+        plugin = self.plugin(config, {"bot": platform})
+        calls, sent, alerts = [], [], []
 
         def moderation(payload):
             calls.append(payload)
             if not payload["actor_admin"]:
-                return {"ok": True, "handled": True, "status": "denied", "reply": "**无权管理**"}
-            return {"ok": True, "handled": True, "status": "unbound", "data": {"server_name": "Test Realm"}}
+                return {"ok": True, "handled": True, "reply": "**无权操作**",
+                        "message_key": "mod_forbidden", "message_args": {}}
+            return {"ok": True, "handled": True, "status": "unbound", "reply": "**未绑定游戏账号**",
+                    "message_key": "mod_warn_unbound", "message_args": {},
+                    "data": {"server_name": "Test Realm"}}
 
         async def request(adapter, method, path, payload=None):
             self.assertIs(platform, adapter)
             self.assertEqual("POST", method)
+            self.assertEqual("/v2/groups/other/messages", path)
             self.assertEqual(2, payload["msg_type"])
-            sent.append((path, payload["markdown"]["content"]))
+            sent.append((payload["msg_id"], payload["markdown"]["content"]))
             return {"id": "qq-accepted"}
+
+        async def alert(text):
+            alerts.append(text)
+            return True
 
         plugin._post_moderation = moderation
         plugin._official_request = request
+        plugin._send_alert = alert
         components = [Plain("/warn "), At("unbound"), Plain(" 刷屏")]
         restricted = self.event("", components)
         self.assertEqual([], [result async for result in plugin.on_group_message(restricted)])
-        self.assertIn("无权管理", sent[-1][1])
+        self.assertIn("无权操作", sent[-1][1])
+        self.assertNotIn("<qqbot-at-user", sent[-1][1])
         self.assertEqual({}, plugin._group_warning_counts)
+        self.assertEqual([], alerts)
 
         event = self.event("", components, admin=True)
         event.get_message_id = lambda: "authorized"
         for _ in range(2):
             self.assertEqual([], [result async for result in plugin.on_group_message(event)])
-            text = sent[-1][1]
-            self.assertIn('<qqbot-at-user id="unbound" />', text)
-            self.assertIn("Test Realm", text)
-            self.assertIn("**已警告**：1 次", text)
+        self.assertEqual(2, len(sent))
+        self.assertEqual(1, len(alerts))
+        message_id, text = sent[-1]
+        self.assertEqual("authorized", message_id)
+        self.assertIn('<qqbot-at-user id="unbound" />', text)
+        self.assertIn("Test Realm", text)
+        self.assertIn("**已警告**：1 次", text)
+        self.assertNotIn("管理组警告结果", text)
+        self.assertIn("**管理组警告结果**", alerts[0])
+        self.assertIn("**累计警告**：1 次", alerts[0])
+        self.assertNotIn("<qqbot-at-user", alerts[0])
         self.assertEqual(["warn", "warn"], [item["action"] for item in calls])
 
-        restored = self.plugin(platforms={"bot": platform})
+        restored = self.plugin(config, {"bot": platform})
         restored._load_state()
         restored._post_moderation = moderation
         restored._official_request = request
+        restored._send_alert = alert
+        self.assertEqual([], [result async for result in restored.on_group_message(event)])
+        self.assertEqual(2, len(sent))
+        self.assertEqual(1, len(alerts))
         event.get_message_id = lambda: "new-message"
         self.assertEqual([], [result async for result in restored.on_group_message(event)])
         self.assertIn("**已警告**：2 次", sent[-1][1])
-        other = self.event("", components, admin=True, group="separate")
-        self.assertEqual([], [result async for result in restored.on_group_message(other)])
-        self.assertIn("**已警告**：1 次", sent[-1][1])
+        self.assertIn("**累计警告**：2 次", alerts[-1])
+        self.assertEqual({"bot:other:unbound": 2}, restored._group_warning_counts)
+        restored.config = {**config, "player_mute_notice_session": "bot:GroupMessage:separate"}
+        routed = []
+        async def send(session, text, restore_official_route, **kwargs):
+            routed.append((session, text, kwargs))
+            return True
+        restored._send_group_markdown = send
+        separate = self.event("", components, admin=True, group="separate")
+        self.assertEqual([], [result async for result in restored.on_group_message(separate)])
+        player_notice = next(record for record in routed if record[0] == "bot:GroupMessage:separate")
+        self.assertIn("**已警告**：1 次", player_notice[1])
+        self.assertEqual({"bot:other:unbound": 2, "bot:separate:unbound": 1}, restored._group_warning_counts)
 
-    async def test_named_warning_mentions_player_only_in_original_binding_group(self):
-        staff, players = self.platform("qq_official"), self.platform("qq_official")
-        players._session_scene = {}
-        players.remember_session_scene = players._session_scene.__setitem__
-        players._allow_group_proactive_send = True
-        plugin = self.plugin({"identity_routes": '{"bound":"players"}'}, {"bot": staff, "players": players})
-        payloads, sent = [], []
+    async def test_bound_warn_mentions_current_player_group_then_notifies_management_once(self):
+        players, staff = self.official_platform(proactive=False), self.official_platform()
+        players._session_last_message_id = {"public": "earlier-message"}
+        config = {"identity_routes": '{"public":"players"}',
+                  "player_mute_notice_session": "players:GroupMessage:public",
+                  "monitor_session": "staff:GroupMessage:management", "monitor_qq_official_group": True,
+                  "template_warning": "**玩家警告** {player} / {warning_count} 次",
+                  "template_punishment": "**管理组处罚通知** {action} {player}"}
+        plugin = self.plugin(config, {"players": players, "staff": staff})
+        calls, sent = [], []
+        response = self.applied_warning([{"qq": "player-openid", "group": "public"}])
 
         def moderation(payload):
+            calls.append(payload)
+            return response
+
+        async def request(adapter, method, path, payload=None):
+            self.assertEqual("POST", method)
+            self.assertEqual(2, payload["msg_type"])
+            sent.append((adapter, path, payload))
+            return {"id": "qq-accepted"}
+
+        plugin._post_moderation, plugin._official_request = moderation, request
+        event = self.event("", [Plain("/警告 "), At("player-openid"), Plain(" 刷屏")],
+                           admin=True, pid="players", group="public")
+        for _ in range(2):
+            self.assertEqual([], [result async for result in plugin.on_group_message(event)])
+        self.assertEqual(1, len(calls))
+        self.assertEqual(("warn", "qq", "player-openid"),
+                         (calls[0]["action"], calls[0]["target_type"], calls[0]["target"]))
+        self.assertEqual(1, len(sent))
+        adapter, path, payload = sent[0]
+        self.assertIs(players, adapter)
+        self.assertEqual("/v2/groups/public/messages", path)
+        self.assertEqual("message-unique", payload["msg_id"])
+        self.assertEqual('<qqbot-at-user id="player-openid" />\n\n**玩家警告** PlayerName / 4 次',
+                         payload["markdown"]["content"])
+        punishment_event = {"id": "punishment-warn-entry", "type": "punishment", "data": response["data"]}
+        for _ in range(2):
+            await plugin._deliver_events([punishment_event])
+        self.assertEqual(2, len(sent))
+        adapter, path, payload = sent[-1]
+        self.assertIs(staff, adapter)
+        self.assertEqual("/v2/groups/management/messages", path)
+        self.assertNotIn("<qqbot-at-user", payload["markdown"]["content"])
+        self.assertIn("PlayerName", payload["markdown"]["content"])
+        self.assertIn("警告", payload["markdown"]["content"])
+        self.assertEqual([punishment_event["id"]], plugin._pending_acks)
+
+    async def test_named_warning_uses_player_group_without_cross_app_mention(self):
+        staff, players, binding = self.official_platform(), self.official_platform(), self.official_platform()
+        plugin = self.plugin({"identity_routes": '{"bound":"binding"}',
+                              "player_mute_notice_session": "players:GroupMessage:public"},
+                             {"bot": staff, "players": players, "binding": binding})
+        payloads, sent = [], []
+        def moderation(payload):
             payloads.append(payload)
-            return {"ok": True, "handled": True, "status": "applied", "data": {
-                "player": "PlayerName", "reason": "刷屏", "warning_count": 4,
-                "bindings": [{"qq": "player-openid", "group": "bound"}]}}
+            return self.applied_warning([{"qq": "binding-openid", "group": "bound"}])
 
         async def request(adapter, method, path, payload=None):
             sent.append((adapter, path, payload))
@@ -664,25 +767,35 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([], [result async for result in plugin.on_group_message(event)])
         self.assertEqual("PlayerName", payloads[0]["target"])
         self.assertEqual(["other"], payloads[0]["binding_groups"])
-        self.assertEqual([(players, "/v2/groups/bound/messages"), (staff, "/v2/groups/other/messages")],
-                         [(adapter, path) for adapter, path, _ in sent])
-        warning, receipt = [payload["markdown"]["content"] for _, _, payload in sent]
-        self.assertIn('<qqbot-at-user id="player-openid" />', warning)
+        self.assertEqual(1, len(sent))
+        adapter, path, payload = sent[0]
+        self.assertIs(players, adapter)
+        self.assertEqual("/v2/groups/public/messages", path)
+        warning = payload["markdown"]["content"]
+        self.assertIn("**警告 · PlayerName**", warning)
         self.assertIn("**已警告**：4 次", warning)
-        self.assertIn("已在绑定群 @ 玩家", receipt)
-        self.assertNotIn("player-openid", receipt)
+        self.assertNotIn("<qqbot-at-user", warning)
+        self.assertNotIn("binding-openid", warning)
+        self.assertNotIn("处罚结果", warning)
 
-    async def test_onebot_warning_replies_with_native_mention(self):
-        plugin = self.plugin(platforms={"bot": self.platform("aiocqhttp")})
-        plugin._post_moderation = lambda payload: {"ok": True, "handled": True, "status": "applied", "data": {
-            "player": "PlayerName", "reason": "违规", "warning_count": 2}}
-        event = self.event("", [Plain("/warn "), At("123456")], role="admin")
-        event.chain_result = lambda chain: types.SimpleNamespace(chain=chain, use_markdown=lambda _: None)
-        result, = [item async for item in plugin.on_group_message(event)]
-        target, text = result.chain
-        self.assertIsInstance(target, At)
-        self.assertEqual("123456", target.qq)
-        self.assertIn("**已警告**：2 次", text.text)
+    async def test_named_onebot_warning_transports_numeric_qq_as_native_mention(self):
+        plugin = self.plugin({"identity_routes": '{"1001":"bot"}',
+                              "player_mute_notice_session": "players:GroupMessage:1002"},
+                             {"bot": self.platform("aiocqhttp"), "players": self.platform("aiocqhttp")})
+        plugin._post_moderation = lambda _: self.applied_warning([{"qq": "123456", "group": "1001"}], count=2)
+        sent = []
+        async def send(session, message):
+            sent.append((session, message))
+            return True
+        plugin._context.send_message = send
+        event = self.event("/warn PlayerName 刷屏", role="admin", group="1001")
+        self.assertEqual([], [item async for item in plugin.on_group_message(event)])
+        (session, message), = sent
+        self.assertEqual("players:GroupMessage:1002", session)
+        self.assertIsInstance(message.mention, At)
+        self.assertEqual("123456", message.mention.qq)
+        self.assertIn("**已警告**：2 次", message.text)
+        self.assertTrue(message.markdown)
 
     @staticmethod
     def resolution(players, milliseconds=30000):
