@@ -32,7 +32,7 @@ COMMANDS = (("bind_prefix", "验证"), ("unbind_prefix", "解绑"),
 DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.9"
+VERSION = "2.3.10"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
@@ -50,6 +50,7 @@ TEMPLATE_FIELDS = ("content", "server_name", "player", "action", "reason", "oper
                    "report_id", "reporter", "target", "description", "resolution")
 PLAYER_NOTICE_FIELDS = ("server_name", "player", "action", "created_at", "status")
 WARNING_FIELDS = ("server_name", "player", "reason", "warning_count")
+WARNING_MENTION_PLACEHOLDER = "\0qqauth-warning-member\0"
 CONFIG_SCHEMA = json.loads((Path(__file__).parent / "_conf_schema.json").read_text(encoding="utf-8"))
 DEFAULT_ERROR_REPLY = CONFIG_SCHEMA["error_reply"]["default"]
 TEMPLATES = {key.removeprefix("template_"): spec for key, spec in CONFIG_SCHEMA.items()
@@ -199,8 +200,8 @@ def template_preview_scenarios():
         "mute_result": mute_scenarios,
         "warning_route_result": [
             scenario("已送达玩家交流群", content=warning_receipt, group_reminder=message("warning_route_delivered")),
-            scenario("在来源群提醒", content=warning_receipt, group_reminder=joined(" · ",
-                     message("warning_route_posted"), message("warning_route_source_mentioned"))),
+            scenario("仅在来源群提醒", content=warning_receipt,
+                     group_reminder=message("warning_route_source_mentioned")),
             scenario("缺少群成员身份", content=warning_receipt, group_reminder=message("warning_route_unmapped")),
         ],
     }
@@ -1175,35 +1176,37 @@ class QQAuthBridge(Star):
         origin = f"{payload['platform_id']}:GroupMessage:{payload['group_id']}"
         staff_session = str(self.config.get("monitor_session", "")).strip()
         player_session = str(self.config.get("player_mute_notice_session", "")).strip() or origin
-        if player_session == staff_session:
+        # The issuing bot owns the identity from a typed @; do not notify through a second app.
+        session = origin if payload["target_type"] == "qq" and origin != staff_session else player_session
+        if session == staff_session:
             return local_template(self.config, "warning_route_unmapped")
 
-        mention = self._warning_recipient(payload, data.get("bindings"), player_session)
-        notices = [(player_session, mention, "warning_route_delivered" if mention else "warning_route_posted",
-                    "warning_route_failed")]
-        # A QQ-only warning can still reach its recipient through the app that supplied the mention.
-        if qq_only and not mention and origin not in (player_session, staff_session):
-            notices.append((origin, payload["target"], "warning_route_source_mentioned", "warning_route_source_failed"))
+        mention = self._warning_recipient(payload, data.get("bindings"), session)
+        if qq_only and not mention:
+            return local_template(self.config, "warning_route_unmapped")
+        success = "warning_route_delivered" if mention else "warning_route_posted"
+        failure = "warning_route_failed"
+        if session == origin and session != player_session:
+            success, failure = "warning_route_source_mentioned", "warning_route_source_failed"
 
         count = data.get("warning_count")
         if count is None:
             count = local_template(self.config, "status_value_unavailable")
-        text = render_template(self.config, "warning", {**data, "warning_count": count})
-        outcomes, errors = [], []
-        for session, target, success, failure in notices:
-            try:
-                if await self._send_group_markdown(session, text, True, mention=target,
-                        message_id=message_id if session == origin else None) is False:
-                    raise SyncUnavailable("unmapped")
-            except Exception as error:
-                outcomes.append(failure)
-                detail = local_template(self.config, failure) + "：" + delivery_failure(error)
-                errors.append(detail)
-                logger.warning("QQAuth " + detail)
-            else:
-                outcomes.append(success)
-        self._last_reply_error = " · ".join(errors) or None
-        return RenderedMarkdown(" · ".join(local_template(self.config, outcome) for outcome in outcomes))
+        fields = {**data, "warning_count": count}
+        if mention:
+            fields["player"] = RenderedMarkdown(WARNING_MENTION_PLACEHOLDER)
+        text = render_template(self.config, "warning", fields)
+        try:
+            if await self._send_group_markdown(session, text, True, mention=mention,
+                    mention_placeholder=WARNING_MENTION_PLACEHOLDER,
+                    message_id=message_id if session == origin else None) is False:
+                raise SyncUnavailable("unmapped")
+        except Exception as error:
+            self._last_reply_error = local_template(self.config, failure) + "：" + delivery_failure(error)
+            logger.warning("QQAuth " + self._last_reply_error)
+            return local_template(self.config, failure)
+        self._last_reply_error = None
+        return local_template(self.config, success)
 
     def _warning_recipient(self, payload, bindings, session):
         pid, _, _ = session.partition(":GroupMessage:")
@@ -1434,7 +1437,8 @@ class QQAuthBridge(Star):
         return await self._send_group_markdown(str(self.config["monitor_session"]).strip(), text,
                                                self.config.get("monitor_qq_official_group", False))
 
-    async def _send_group_markdown(self, session, text, restore_official_route=False, mention="", *, message_id=None):
+    async def _send_group_markdown(self, session, text, restore_official_route=False, mention="", *,
+                                   message_id=None, mention_placeholder=""):
         pid, separator, group_openid = session.partition(":GroupMessage:")
         platform = self._platform(pid)
         adapter = self._adapter_name(platform)
@@ -1455,9 +1459,20 @@ class QQAuthBridge(Star):
             if not proactive and not message_id:
                 raise SyncUnavailable("permission_denied")
             if mention:
-                text = self._official_mention(mention, text)
+                if mention_placeholder and mention_placeholder in text:
+                    text = text.replace(mention_placeholder, self._official_mention(mention, "").rstrip())
+                else:
+                    text = self._official_mention(mention, text)
             return await self._strict_markdown(platform, group_openid, text, message_id=message_id)
-        message = MessageChain().at("", mention).message("\n" + text) if mention else MessageChain().message(text)
+        if mention and mention_placeholder and mention_placeholder in text:
+            message = MessageChain()
+            for index, part in enumerate(text.split(mention_placeholder)):
+                if index:
+                    message.at("", mention)
+                if part:
+                    message.message(part)
+        else:
+            message = MessageChain().at("", mention).message("\n" + text) if mention else MessageChain().message(text)
         markdown = getattr(message, "use_markdown", None)
         if callable(markdown):
             markdown(True)

@@ -1,6 +1,6 @@
 # QQAuth for AstrBot
 
-Version 2.3.9 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
+Version 2.3.10 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
 The bridge supports all-group administration, punishment and report notifications, and QQ mute synchronization.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
@@ -63,14 +63,16 @@ Use `cx <@mention or player>`, `/mute <target> <duration> [reason]`,
 Mentions use typed `At.qq` components, never display text pretending to be a QQ identity.
 
 Omitting the ban duration makes the game ban permanent. Use `--` before a permanent ban reason starting with a number.
-The management group receives the warning result. The group set in `player_mute_notice_session`
-receives the public `template_warning` message with the warning count and a native mention
-when the receiving bot knows the member's identity. QQ-only warnings count separately per group.
+The management group receives the warning result. For `warn @member`, only the issuing bot
+sends the public `template_warning` message in the originating group. The template's `{player}`
+field becomes a native mention, with no additional warning from another bot.
+Warnings by player name go to the group set in `player_mute_notice_session`.
+QQ-only warnings count separately per group.
 QQ Official bots use app-specific identities. A warning by player name with only a different
 app's binding available displays the player's game name in the public notice.
-When a QQ-only `warn @member` comes from another bot, the player group still receives the warning.
-The issuing bot can mention the member in the originating group, except in the management group.
-OpenIDs are used only in native mentions.
+The management group receives results rather than public warnings; commands there use the
+configured player group when a matching recipient identity is available.
+OpenIDs are used only in native mentions. Existing custom warning text is preserved.
 
 Bot administrators, genuine adapter-supplied group owners/admins, or game-server
 administrators may act; the game server makes the final authorization decision.
