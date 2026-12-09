@@ -1,6 +1,6 @@
 # QQAuth for AstrBot
 
-Version 2.3.8 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
+Version 2.3.9 targets LunarCore LC 0.2.0 with a configurable catalog of default QQ messages.
 The bridge supports all-group administration, punishment and report notifications, and QQ mute synchronization.
 
 Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
@@ -68,6 +68,9 @@ receives the public `template_warning` message with the warning count and a nati
 when the receiving bot knows the member's identity. QQ-only warnings count separately per group.
 QQ Official bots use app-specific identities. A warning by player name with only a different
 app's binding available displays the player's game name in the public notice.
+When a QQ-only `warn @member` comes from another bot, the player group still receives the warning.
+The issuing bot can mention the member in the originating group, except in the management group.
+OpenIDs are used only in native mentions.
 
 Bot administrators, genuine adapter-supplied group owners/admins, or game-server
 administrators may act; the game server makes the final authorization decision.

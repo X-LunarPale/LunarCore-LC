@@ -32,7 +32,7 @@ COMMANDS = (("bind_prefix", "验证"), ("unbind_prefix", "解绑"),
 DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.8"
+VERSION = "2.3.9"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
@@ -199,6 +199,8 @@ def template_preview_scenarios():
         "mute_result": mute_scenarios,
         "warning_route_result": [
             scenario("已送达玩家交流群", content=warning_receipt, group_reminder=message("warning_route_delivered")),
+            scenario("在来源群提醒", content=warning_receipt, group_reminder=joined(" · ",
+                     message("warning_route_posted"), message("warning_route_source_mentioned"))),
             scenario("缺少群成员身份", content=warning_receipt, group_reminder=message("warning_route_unmapped")),
         ],
     }
@@ -1149,28 +1151,8 @@ class QQAuthBridge(Star):
             # Duplicate QQ events must not count or notify twice.
             result = self._remember_group_command(request_id, {"ok": True, "handled": True,
                 "status": "warned", "reply": "", "data": data})
-            origin = f"{pid}:GroupMessage:{group}"
+            group_reminder = await self._send_warning_notices(payload, data, qq_only=qq_only, message_id=message_id)
             staff_session = str(self.config.get("monitor_session", "")).strip()
-            player_session = str(self.config.get("player_mute_notice_session", "")).strip() or origin
-            warning_status = "warning_route_unmapped"
-            if player_session != staff_session:
-                mention = self._warning_recipient(payload, data.get("bindings"), player_session)
-                if mention or not qq_only:
-                    display_count = data.get("warning_count")
-                    if display_count is None:
-                        display_count = local_template(self.config, "status_value_unavailable")
-                    text = render_template(self.config, "warning", {**data, "warning_count": display_count})
-                    try:
-                        if await self._send_group_markdown(player_session, text, True, mention=mention,
-                                message_id=message_id if player_session == origin else None) is False:
-                            raise SyncUnavailable("unmapped")
-                        self._last_reply_error = None
-                        if mention:
-                            warning_status = "warning_route_delivered"
-                    except Exception as error:
-                        warning_status = "warning_route_failed"
-                        self._last_reply_error = "玩家交流群警告未送达：" + delivery_failure(error)
-                        logger.warning(self._last_reply_error)
 
             # Bound warnings already have a durable management notification in the game outbox.
             if qq_only and staff_session:
@@ -1178,7 +1160,7 @@ class QQAuthBridge(Star):
                 text = render_template(self.config, "mod_result_warn",
                                        {**data, "warning_line": RenderedMarkdown("\n" + warning_line.lstrip("\n"))})
                 receipt = render_template(self.config, "warning_route_result",
-                    {"content": text, "group_reminder": local_template(self.config, warning_status)})
+                    {"content": text, "group_reminder": group_reminder})
                 try:
                     if await self._send_alert(receipt) is False:
                         raise SyncUnavailable("unmapped")
@@ -1188,6 +1170,40 @@ class QQAuthBridge(Star):
                     self._last_alert_error = "管理组警告结果未送达：" + delivery_failure(error)
                     logger.warning(self._last_alert_error)
             return result
+
+    async def _send_warning_notices(self, payload, data, *, qq_only, message_id):
+        origin = f"{payload['platform_id']}:GroupMessage:{payload['group_id']}"
+        staff_session = str(self.config.get("monitor_session", "")).strip()
+        player_session = str(self.config.get("player_mute_notice_session", "")).strip() or origin
+        if player_session == staff_session:
+            return local_template(self.config, "warning_route_unmapped")
+
+        mention = self._warning_recipient(payload, data.get("bindings"), player_session)
+        notices = [(player_session, mention, "warning_route_delivered" if mention else "warning_route_posted",
+                    "warning_route_failed")]
+        # A QQ-only warning can still reach its recipient through the app that supplied the mention.
+        if qq_only and not mention and origin not in (player_session, staff_session):
+            notices.append((origin, payload["target"], "warning_route_source_mentioned", "warning_route_source_failed"))
+
+        count = data.get("warning_count")
+        if count is None:
+            count = local_template(self.config, "status_value_unavailable")
+        text = render_template(self.config, "warning", {**data, "warning_count": count})
+        outcomes, errors = [], []
+        for session, target, success, failure in notices:
+            try:
+                if await self._send_group_markdown(session, text, True, mention=target,
+                        message_id=message_id if session == origin else None) is False:
+                    raise SyncUnavailable("unmapped")
+            except Exception as error:
+                outcomes.append(failure)
+                detail = local_template(self.config, failure) + "：" + delivery_failure(error)
+                errors.append(detail)
+                logger.warning("QQAuth " + detail)
+            else:
+                outcomes.append(success)
+        self._last_reply_error = " · ".join(errors) or None
+        return RenderedMarkdown(" · ".join(local_template(self.config, outcome) for outcome in outcomes))
 
     def _warning_recipient(self, payload, bindings, session):
         pid, _, _ = session.partition(":GroupMessage:")

@@ -699,6 +699,86 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**已警告**：1 次", player_notice[1])
         self.assertEqual({"bot:other:unbound": 2, "bot:separate:unbound": 1}, restored._group_warning_counts)
 
+    async def test_unbound_official_warning_routes_cross_app_mention_to_source_group(self):
+        verification = self.official_platform(proactive=False)
+        exchange, staff = self.official_platform(), self.official_platform()
+        config = {"group_id": "verification", "identity_routes": '{"verification":"verification-bot"}',
+                  "player_mute_notice_session": "exchange-bot:GroupMessage:exchange",
+                  "monitor_session": "staff-bot:GroupMessage:management", "monitor_qq_official_group": True,
+                  "template_warning": "**群警告** {player} / {warning_count} 次",
+                  "template_mod_result_warn": "**管理组警告结果** {player}{warning_line}"}
+        platforms = {"verification-bot": verification, "exchange-bot": exchange, "staff-bot": staff}
+        member_openid = "source-member-openid"
+        message_id = "original-warning-command"
+        for source_pid, source_group, exchange_online in (
+            ("verification-bot", "verification", True),
+            ("verification-bot", "verification", False),
+            ("staff-bot", "management", True),
+        ):
+            with self.subTest(source=source_group, exchange_online=exchange_online):
+                plugin = self.plugin(config, platforms)
+                requests, commands = [], []
+
+                def moderation(payload):
+                    commands.append(payload)
+                    return {"ok": True, "handled": True, "status": "unbound",
+                            "reply": "**未绑定游戏账号**", "message_key": "mod_warn_unbound", "message_args": {},
+                            "data": {"server_name": "Test Realm"}}
+
+                async def request(adapter, method, path, payload=None):
+                    requests.append((adapter, method, path, payload))
+                    if adapter is exchange and not exchange_online:
+                        raise bridge.SyncUnavailable("failed")
+                    return {"id": "qq-accepted"}
+
+                plugin._post_moderation, plugin._official_request = moderation, request
+                event = self.event("", [Plain("/警告 "), At(member_openid), Plain(" 刷屏")],
+                                   admin=True, pid=source_pid, group=source_group)
+                event.get_message_id = lambda: message_id
+                for _ in range(2):
+                    self.assertEqual([], [result async for result in plugin.on_group_message(event)])
+
+                command, = commands
+                self.assertEqual(("qq", member_openid, True),
+                                 (command["target_type"], command["target"], command["actor_admin"]))
+                self.assertEqual({f"{source_pid}:{source_group}:{member_openid}": 1}, plugin._group_warning_counts)
+                self.assertEqual(3 if source_group == "verification" else 2, len(requests))
+                destinations = {}
+                for adapter, method, path, payload in requests:
+                    self.assertEqual("POST", method)
+                    self.assertEqual(2, payload["msg_type"])
+                    self.assertNotIn(path, destinations)
+                    destinations[path] = (adapter, payload)
+
+                exchange_adapter, announcement = destinations["/v2/groups/exchange/messages"]
+                self.assertIs(exchange, exchange_adapter)
+                self.assertNotIn("msg_id", announcement)
+                public_text = announcement["markdown"]["content"]
+                self.assertEqual("**群警告** 群成员 / 1 次", public_text)
+
+                staff_adapter, result = destinations["/v2/groups/management/messages"]
+                self.assertIs(staff, staff_adapter)
+                management_text = result["markdown"]["content"]
+                self.assertIn("**管理组警告结果** 群成员", management_text)
+                self.assertIn("**累计警告**：1 次", management_text)
+                for text in (public_text, management_text):
+                    self.assertNotIn(member_openid, text)
+                    self.assertNotIn("<qqbot-at-user", text)
+                if exchange_online:
+                    self.assertIn("已在玩家交流群发送警告", management_text)
+                else:
+                    self.assertIn("发送失败", management_text)
+                    self.assertNotIn("已在玩家交流群发送警告", management_text)
+                if source_group == "verification":
+                    source_adapter, warning = destinations["/v2/groups/verification/messages"]
+                    self.assertIs(verification, source_adapter)
+                    self.assertEqual(message_id, warning["msg_id"])
+                    self.assertEqual(f'<qqbot-at-user id="{member_openid}" />\n\n{public_text}',
+                                     warning["markdown"]["content"])
+                    self.assertIn("已在指令来源群 @ 被警告人", management_text)
+                else:
+                    self.assertNotIn("已在指令来源群 @ 被警告人", management_text)
+
     async def test_bound_warn_mentions_current_player_group_then_notifies_management_once(self):
         players, staff = self.official_platform(proactive=False), self.official_platform()
         players._session_last_message_id = {"public": "earlier-message"}

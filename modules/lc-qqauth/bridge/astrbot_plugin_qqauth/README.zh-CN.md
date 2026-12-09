@@ -1,6 +1,6 @@
 # QQAuth 的 AstrBot 插件
 
-2.3.8 支持在 AstrBot 配置中编辑 QQ 默认消息，对应 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
+2.3.9 支持在 AstrBot 配置中编辑 QQ 默认消息，对应 LunarCore LC 0.2.0。这个插件把 AstrBot 的 QQ 群消息转给 Minecraft 服务器上的 QQAuth，支持 QQ 官方机器人和 OneBot/NapCat。支持自助验证、账号安全、公开服务器查询和群管理命令。
 
 ## 安装
 
@@ -51,6 +51,8 @@ AstrBot 使用 OneBot/NapCat 时，游戏服仍选择 `integration.mode: astrbot
 管理组接收处罚结果。`player_mute_notice_session` 指定的交流群接收 `template_warning` 警告，
 包含原因和累计次数。机器人持有该成员在当前应用下的身份时会真实 @ 对方。
 若按游戏名警告时，绑定身份仅属于另一个 QQ 官方机器人，交流群会在警告中显示游戏名。
+用其他机器人对未绑定成员执行 `warn @成员` 时，警告仍会发送到交流群。另由执行指令的机器人在来源群
+原生 @ 该成员，管理组仅接收结果。OpenID 只用于生成原生 @。
 
 机器人管理员、适配器返回的真实群主/群管理员，以及游戏服授权管理员满足任一项即可；
 最终权限仍由游戏服核对。QQ 官方成员角色接口未开放或无权限时，不把消息文字或昵称当作管理员。
