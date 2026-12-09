@@ -41,6 +41,7 @@ const account = (name, fields = {}) => ({
   uuid: `00000000-0000-0000-0000-${name.padEnd(12, '0')}`, name,
   locked: false, authenticated: false, frozen: false, recoveryPending: false, frozenAt: 0, createdAt: 100,
   banStatusKnown: true, banned: false, banReason: '', banExpiresAt: 0,
+  muteStatusKnown: true, muted: false, muteReason: '', muteExpiresAt: 0,
   ...fields
 })
 const text = node => node.type === '#comment' ? '' : [node.text || '', ...(node.children || []).map(text)].join(' ')
@@ -177,6 +178,92 @@ test('ban details coexist with freezes and locks, while unavailable status stays
   assert.doesNotMatch(rowText(env, 'Unknown'), /可登录|已封禁|永久|封禁原因/)
 })
 
+test('mute details remain independent of bans and sign-in restrictions', async context => {
+  context.mock.method(Date, 'now', () => 1_000)
+  const env = await environment(context, [
+    account('Muted', {
+      muted: true, muteReason: 'Repeated spam', muteOperator: 'mod', muteCreatedAt: 500,
+      muteExpiresAt: 61_000, authenticated: true
+    }),
+    account('Combined', {
+      frozen: true, locked: true, banned: true, banReason: 'Griefing', banOperator: 'admin', banCreatedAt: 400,
+      muted: true, muteReason: 'Spam', muteOperator: 'mod', muteCreatedAt: 500
+    }),
+    account('Unknown', { muteStatusKnown: false, muted: null })
+  ])
+  assert.match(rowText(env, 'Muted'), /已禁言.*可登录.*已登录/)
+  assert.match(rowText(env, 'Muted'), /禁言原因.*Repeated spam.*禁言操作者.*mod.*禁言时间.*date:500.*禁言剩余.*duration:60000/)
+  assert.match(rowText(env, 'Combined'), /已冻结.*已封禁.*已禁言.*管理员锁定.*未登录/)
+  assert.match(rowText(env, 'Combined'), /封禁操作者.*admin.*封禁时间.*date:400.*禁言原因.*Spam/)
+  assert.match(rowText(env, 'Unknown'), /禁言状态暂不可用/)
+  assert.doesNotMatch(rowText(env, 'Unknown'), /已禁言|禁言原因|禁言剩余/)
+})
+
+test('punishment history loads on demand and displays plain records for view-only accounts', async context => {
+  const env = await environment(context, [account('Player')])
+  assert.equal(env.calls.filter(path => path.endsWith('/punishments')).length, 0)
+  const reason = '<img src=x onerror=alert(1)>'
+  env.api.get = async path => {
+    env.calls.push(path)
+    return { available: true, total: 3, limit: 20, items: [
+      { id: 4, type: 'MUTE', reason, operator: 'mod', createdAt: 300, expiresAt: 400, status: 'active' },
+      { id: 3, type: 'BAN', reason: 'Revoked ban', operator: 'admin', createdAt: 100, expiresAt: 0, status: 'revoked', revokedBy: 'reviewer' },
+      { id: 2, type: 'KICK', reason: 'Executed kick', operator: 'admin', createdAt: 90, expiresAt: 0, status: 'executed' }
+    ] }
+  }
+  await env.state.toggleHistory(env.state.state.items[0])
+  await settle()
+  assert.equal(env.calls.filter(path => path.endsWith('/punishments')).length, 1)
+  assert.equal(env.calls.at(-1), '/api/ext/qqauth/accounts/Player/punishments')
+  const history = findAll(env.root, node => hasClass(node, 'punishment-history'))[0]
+  assert.match(text(history), /Player 的近期处罚.*最近 3 条，共 3 条.*禁言.*#4.*生效中/)
+  assert.ok(text(history).includes(reason))
+  assert.match(text(history), /封禁.*#3.*已撤销.*永久.*撤销者.*reviewer/)
+  assert.match(text(history), /踢出.*#2.*已执行/)
+  assert.equal(findAll(history, node => node.type === 'img').length, 0)
+  assert.equal(findAll(history, node => hasClass(node, 'row-actions')).length, 0)
+  await env.state.toggleHistory(env.state.state.items[0])
+  await settle()
+  assert.equal(findAll(env.root, node => hasClass(node, 'punishment-history')).length, 0)
+})
+
+test('a late punishment history cannot overwrite the newly selected account or a closed view', async context => {
+  const env = await environment(context, [account('First'), account('Second')])
+  let finishFirst
+  env.api.get = path => path.includes('/First/')
+    ? new Promise(resolve => { finishFirst = resolve })
+    : Promise.resolve({ available: false, total: 0, items: [] })
+  const first = env.state.loadHistory('First')
+  await env.state.loadHistory('Second')
+  finishFirst({ available: true, total: 1, items: [{ id: 1, reason: 'Stale' }] })
+  await first
+  await settle()
+  assert.equal(env.state.history.name, 'Second')
+  assert.equal(env.state.history.available, false)
+  assert.match(text(env.root), /处罚记录暂不可用/)
+  assert.doesNotMatch(text(env.root), /Stale|暂无处罚记录/)
+  const pending = env.state.loadHistory('First')
+  env.state.closeHistory()
+  finishFirst({ available: true, total: 1, items: [{ id: 1, reason: 'Stale' }] })
+  await pending
+  assert.equal(env.state.history.name, '')
+  assert.deepEqual(env.state.history.items, [])
+})
+
+test('history failures stay visible and a successful retry replaces them', async context => {
+  const env = await environment(context, [account('Player')])
+  env.api.get = async () => { throw new Error('Query failed') }
+  await env.state.loadHistory('Player')
+  await settle()
+  assert.match(text(env.root), /Query failed.*重试/)
+  assert.doesNotMatch(text(env.root), /暂无处罚记录/)
+  env.api.get = async () => ({ available: true, total: 0, items: [] })
+  await env.state.loadHistory()
+  await settle()
+  assert.match(text(env.root), /暂无处罚记录/)
+  assert.doesNotMatch(text(env.root), /Query failed/)
+})
+
 test('account safety labels are translated in English and Traditional Chinese', () => {
   try {
     setLocale('en_US')
@@ -185,11 +272,15 @@ test('account safety labels are translated in English and Traditional Chinese', 
     assert.equal(t('管理员锁定'), 'Administrator lock')
     assert.equal(t('冻结时间'), 'Frozen at')
     assert.equal(t('封禁状态暂不可用'), 'Ban status unavailable')
+    assert.equal(t('禁言状态暂不可用'), 'Mute status unavailable')
+    assert.equal(t('刷新处罚记录'), 'Refresh punishment records')
     setLocale('zh_HK')
     assert.equal(t('已冻结'), '已凍結')
     assert.equal(t('等待恢复验证'), '等待恢復驗證')
     assert.equal(t('管理员锁定'), '管理員鎖定')
     assert.equal(t('冻结时间'), '凍結時間')
     assert.equal(t('封禁状态暂不可用'), '封禁狀態暫不可用')
+    assert.equal(t('禁言状态暂不可用'), '禁言狀態暫不可用')
+    assert.equal(t('刷新处罚记录'), '重新整理處罰記錄')
   } finally { setLocale('zh_CN') }
 })

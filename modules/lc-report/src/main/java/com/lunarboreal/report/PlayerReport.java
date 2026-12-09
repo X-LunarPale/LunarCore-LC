@@ -8,7 +8,16 @@ import java.util.Map;
 import java.util.UUID;
 
 record PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId, String targetName,
-                    Category category, long createdAt, ReplayStatus replayStatus) {
+                    Category category, long createdAt, ReplayStatus replayStatus,
+                    Status status, String closedBy, String conclusion, long closedAt, boolean reporterNotified) {
+    PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId, String targetName,
+                 Category category, long createdAt, ReplayStatus replayStatus) {
+        this(id, reporterId, reporterName, targetId, targetName, category, createdAt, replayStatus,
+                Status.OPEN, "", "", 0, false);
+    }
+
+    enum Status { OPEN, CLOSED }
+
     enum Category {
         CHEATING("作弊", Material.IRON_SWORD),
         HARASSMENT("骚扰或辱骂", Material.WRITABLE_BOOK),
@@ -40,7 +49,18 @@ record PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId
     }
 
     PlayerReport withReplayStatus(ReplayStatus status) {
-        return new PlayerReport(id, reporterId, reporterName, targetId, targetName, category, createdAt, status);
+        return new PlayerReport(id, reporterId, reporterName, targetId, targetName, category, createdAt, status,
+                this.status, closedBy, conclusion, closedAt, reporterNotified);
+    }
+
+    PlayerReport closed(String operator, String result, long time) {
+        return new PlayerReport(id, reporterId, reporterName, targetId, targetName, category, createdAt, replayStatus,
+                Status.CLOSED, operator, result, time, false);
+    }
+
+    PlayerReport withReporterNotified() {
+        return new PlayerReport(id, reporterId, reporterName, targetId, targetName, category, createdAt, replayStatus,
+                status, closedBy, conclusion, closedAt, true);
     }
 
     String replayFilename() {
@@ -49,6 +69,6 @@ record PlayerReport(UUID id, UUID reporterId, String reporterName, UUID targetId
 
     String searchable() {
         return String.join(" ", id.toString(), reporterName, reporterId.toString(), targetName, targetId.toString(),
-                category.name(), category.label).toLowerCase(Locale.ROOT);
+                category.name(), category.label, status.name(), closedBy, conclusion).toLowerCase(Locale.ROOT);
     }
 }

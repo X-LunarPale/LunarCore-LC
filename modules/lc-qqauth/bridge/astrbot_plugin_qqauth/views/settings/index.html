@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>QQAuth 桥接配置</title>
-    <link rel="stylesheet" href="./style.css">
-    <script type="module" src="./app.js"></script>
+    <link rel="stylesheet" href="./style.css?v=2.3.7">
+    <script type="module" src="./app.js?v=2.3.7"></script>
   </head>
   <body>
     <main>
@@ -27,6 +27,51 @@
       </section>
       <form id="settings-form">
         <fieldset id="fields" disabled>
+          <section class="message-templates" aria-labelledby="templates-title">
+            <h2 id="templates-title">消息模板</h2>
+            <div class="template-workspace">
+              <nav class="template-library" aria-label="消息列表">
+                <div class="template-search">
+                  <input id="template-search" type="search" maxlength="120" autocomplete="off" placeholder="搜索消息" aria-label="搜索模板" aria-controls="template-list">
+                </div>
+                <div class="template-filters" aria-label="消息范围">
+                  <button type="button" id="template-common" aria-pressed="true">常用</button>
+                  <button type="button" id="template-all" aria-pressed="false">全部</button>
+                </div>
+                <p id="template-results" class="template-results" role="status"></p>
+                <div id="template-list" class="template-list"></div>
+              </nav>
+              <div class="template-detail">
+                <div id="template-detail" hidden>
+                  <div class="template-heading">
+                    <h3 id="template-name"></h3>
+                    <label id="template-scenarios" class="template-scenarios" hidden>预览情景
+                      <select id="template-scenario"></select>
+                    </label>
+                  </div>
+                  <div id="template-parts" class="template-parts" aria-label="消息内容分段" hidden></div>
+                  <div class="template-grid">
+                    <div class="template-source">
+                      <div class="template-source-tools">
+                        <label for="template-editor">消息内容</label>
+                        <select id="template-variable" aria-label="插入变量" hidden></select>
+                      </div>
+                      <textarea id="template-editor" rows="9" maxlength="8192" spellcheck="false" aria-describedby="template-error"></textarea>
+                      <p id="template-error" class="template-error" role="status" hidden></p>
+                    </div>
+                    <div class="preview-panel" aria-labelledby="template-preview-title">
+                      <span id="template-preview-title">发送预览</span>
+                      <div id="template-preview" class="template-preview" aria-live="polite"></div>
+                    </div>
+                  </div>
+                  <div class="template-actions">
+                    <button type="button" id="template-reset" disabled>恢复当前默认</button>
+                    <button type="submit" id="template-save" class="primary" disabled>保存配置</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
           <section aria-labelledby="connection-title">
             <h2 id="connection-title">游戏服连接</h2>
             <div class="form-grid">
@@ -36,12 +81,21 @@
               <label>连接超时（秒）<input name="timeout_seconds" type="number" min="1" max="60" step="1" required></label>
               <label>可信证书文件<input name="tls_ca_file" type="text" maxlength="2048" autocomplete="off" placeholder="可选 PEM 文件绝对路径"></label>
               <label class="wide">连接失败回复<textarea name="error_reply" rows="2" maxlength="2048"></textarea></label>
-              <label class="check wide"><input name="reply_markdown" type="checkbox"><span>使用 Markdown 回复与告警</span></label>
             </div>
           </section>
           <section aria-labelledby="commands-title">
             <h2 id="commands-title">群命令</h2>
+            <label class="check"><input name="moderation_enabled" type="checkbox"><span>启用群管理命令</span></label>
             <div id="command-fields" class="form-grid commands"></div>
+          </section>
+          <section aria-labelledby="sync-title">
+            <h2 id="sync-title">群禁言同步</h2>
+            <div class="form-grid">
+              <label class="check wide"><input name="group_mute_sync_enabled" type="checkbox"><span>同步游戏禁言与解除禁言</span></label>
+              <label class="wide">玩家交流群公告会话<input name="player_mute_notice_session" type="text" maxlength="2048" autocomplete="off" placeholder="平台ID:GroupMessage:群ID"></label>
+              <label class="wide">原绑定机器人路由<textarea name="identity_routes" rows="2" maxlength="2048" spellcheck="false" placeholder="{}"></textarea></label>
+              <label class="wide">已知群会话<textarea name="known_group_sessions" rows="2" maxlength="2048" spellcheck="false" placeholder="[]"></textarea></label>
+            </div>
           </section>
           <section aria-labelledby="monitor-title">
             <h2 id="monitor-title">管理组告警</h2>

@@ -14,6 +14,7 @@ category:
   other: "其他"
 submitted: "<prefix><green>檢舉已提交。"
 submitted-recording: "<prefix><green>檢舉已提交，正在錄製重播。"
+closed-notice: "<prefix><green>你的檢舉已結案。<newline><white>被檢舉玩家：{player} · {category}<newline><white>處理結論：{conclusion}<newline><gray>處理管理員：{operator}"
 error:
   offline: "<prefix><yellow>找不到該在線玩家。"
   self: "<prefix><yellow>無法檢舉自己。"

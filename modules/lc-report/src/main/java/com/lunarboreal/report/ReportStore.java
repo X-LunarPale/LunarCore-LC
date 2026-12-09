@@ -27,6 +27,8 @@ final class ReportStore implements AutoCloseable {
     private static final long DUPLICATE_WINDOW = Duration.ofMinutes(5).toMillis();
 
     enum Submission { SAVED, COOLDOWN, DUPLICATE }
+    enum CloseStatus { CLOSED, ALREADY_CLOSED, NOT_FOUND }
+    record CloseResult(CloseStatus status, PlayerReport report) {}
     private record Pair(UUID reporter, UUID target) {}
 
     private final Path directory;
@@ -101,6 +103,35 @@ final class ReportStore implements AutoCloseable {
         });
     }
 
+    CompletableFuture<CloseResult> closeReport(UUID id, String operator, String conclusion, long closedAt) {
+        if (conclusion == null || conclusion.isBlank() || conclusion.strip().length() > 1000)
+            throw new IllegalArgumentException("处理结论须为 1 至 1000 字");
+        String result = conclusion.strip();
+        return queue(() -> {
+            if (!ready) throw new IllegalStateException("Reports are loading");
+            PlayerReport previous = entries.get(id);
+            if (previous == null) return new CloseResult(CloseStatus.NOT_FOUND, null);
+            if (previous.status() == PlayerReport.Status.CLOSED)
+                return new CloseResult(CloseStatus.ALREADY_CLOSED, previous);
+            PlayerReport updated = previous.closed(operator, result, closedAt);
+            write(updated);
+            entries.put(id, updated);
+            return new CloseResult(CloseStatus.CLOSED, updated);
+        });
+    }
+
+    CompletableFuture<Void> markReporterNotified(UUID id) {
+        return queue(() -> {
+            PlayerReport previous = entries.get(id);
+            if (previous != null && previous.status() == PlayerReport.Status.CLOSED && !previous.reporterNotified()) {
+                PlayerReport updated = previous.withReporterNotified();
+                write(updated);
+                entries.put(id, updated);
+            }
+            return null;
+        });
+    }
+
     private static boolean recent(long now, Long previous, long window) {
         return previous != null && now - previous < window;
     }
@@ -125,7 +156,10 @@ final class ReportStore implements AutoCloseable {
         return new PlayerReport(id, UUID.fromString(yaml.getString("reporter-id")), reporter,
                 UUID.fromString(yaml.getString("target-id")), target,
                 PlayerReport.Category.valueOf(yaml.getString("category")), yaml.getLong("created-at"),
-                PlayerReport.ReplayStatus.valueOf(yaml.getString("replay-status")));
+                PlayerReport.ReplayStatus.valueOf(yaml.getString("replay-status")),
+                PlayerReport.Status.valueOf(yaml.getString("status", "OPEN")),
+                yaml.getString("closed-by", ""), yaml.getString("conclusion", ""),
+                yaml.getLong("closed-at", 0), yaml.getBoolean("reporter-notified", false));
     }
 
     private void write(PlayerReport report) throws IOException {
@@ -137,6 +171,11 @@ final class ReportStore implements AutoCloseable {
         yaml.set("category", report.category().name());
         yaml.set("created-at", report.createdAt());
         yaml.set("replay-status", report.replayStatus().name());
+        yaml.set("status", report.status().name());
+        yaml.set("closed-by", report.closedBy());
+        yaml.set("conclusion", report.conclusion());
+        yaml.set("closed-at", report.closedAt());
+        yaml.set("reporter-notified", report.reporterNotified());
         Path temporary = Files.createTempFile(directory, "report-", ".tmp");
         try {
             Files.writeString(temporary, yaml.saveToString(), StandardCharsets.UTF_8);
