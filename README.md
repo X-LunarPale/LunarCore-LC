@@ -2,9 +2,9 @@
 
 **v0.2.0 构建** · Paper 26.3 · Java 25 · GPL v3
 
-**注意：本项目绝大多数由GPT-6.1-Sol、GPT-6-Astra、Claude-Opus-5.5、Deepseek-V4.1-Flash等AI及其Agent创作！绝大多数已通过人工测试！**
+**注意：本项目绝大多数由AI-Agent创作！已通过插件及其模块装载兼容性人工测试！**
 
-若出现问题，请**提交issue**！
+若出现问题，请**及时提交issue**！
 
 [English](README.en.md) | [发行列表](https://github.com/X-LunarPale/LunarCore-LC/releases) | [安装与升级](docs/zh-CN/INSTALL.md) | [GitHub 模块市场](module-market/README.md) | [参与开发](CONTRIBUTING.md)
 
