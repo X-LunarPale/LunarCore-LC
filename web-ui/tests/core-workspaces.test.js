@@ -5,6 +5,7 @@ import { parse, compileScript } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import * as panel from '../src/utils/panel.js'
 import * as format from '../src/utils/format.js'
+import { formatConsoleMessage } from '../src/utils/console-message.js'
 import { formatVersion, locale, setLocale, t } from '../src/i18n.js'
 
 const renderer = vue.createRenderer({
@@ -47,7 +48,7 @@ async function mount(context, name) {
   const previousWindow = globalThis.window
   globalThis.window = new EventTarget()
   const scope = {
-    ...vue, ...panel, ...format, api, formatVersion, locale, t,
+    ...vue, ...panel, ...format, api, formatConsoleMessage, formatVersion, locale, t,
     useAuth: () => auth, useApp: () => appStore, onBeforeRouteLeave() {},
     ElMessage: message,
     ElMessageBox: messageBox,
