@@ -13,14 +13,14 @@ class MotdTest {
 
     @Test void rendersTwoLinesWithLiveCountsAndPreservesBrand() {
         var template = new MotdTemplate(new MotdSettings(true, MotdSettings.DEFAULT_LINE1, MotdSettings.DEFAULT_LINE2));
-        assertEquals("Lunazure 琉月·冰澜\n共赴冰澜之境 ｜ 12/100 人在线 ｜ 26.3", plain(template.render(12, 100, "26.3")));
-        assertTrue(plain(template.render(13, 100, "26.3")).contains("13/100"));
+        assertEquals("LunarCore 琉月\n欢迎加入服务器 ｜ 12/100 人在线 ｜ 26.4", plain(template.render(12, 100, "26.4")));
+        assertTrue(plain(template.render(13, 100, "26.4")).contains("13/100"));
     }
 
     @Test void placeholderValuesAreLiteralAndNotRecursivelyExpanded() {
         var template = new MotdTemplate(new MotdSettings(true, "<green>{version}</green>", "{online}/{max}"));
         assertEquals("<red>{online}</red>\n2/20", plain(template.render(2, 20, "<red>{online}</red>")));
-        Component result = new MotdTemplate(new MotdSettings(true, "<green>{online}</green>", "" )).render(2, 20, "26.3");
+        Component result = new MotdTemplate(new MotdSettings(true, "<green>{online}</green>", "" )).render(2, 20, "26.4");
         assertTrue(hasColor(result, NamedTextColor.GREEN));
         assertFalse(hasColor(template.render(2, 20, "<red>text</red>"), NamedTextColor.RED));
     }
@@ -31,12 +31,12 @@ class MotdTest {
 
     @Test void replacesPlaceholdersWithinGradients() {
         var template = new MotdTemplate(new MotdSettings(true, "<gradient:red:blue>{online}/{max}</gradient>", ""));
-        assertEquals("2/20\n", plain(template.render(2, 20, "26.3")));
+        assertEquals("2/20\n", plain(template.render(2, 20, "26.4")));
     }
 
     @Test void cannotIntroduceExtraMotdLinesThroughMiniMessage() {
         var template = new MotdTemplate(new MotdSettings(true, "first<newline>injected", "second"));
-        assertEquals(1, plain(template.render(0, 20, "26.3")).chars().filter(c -> c == '\n').count());
+        assertEquals(1, plain(template.render(0, 20, "26.4")).chars().filter(c -> c == '\n').count());
     }
 
     @Test void resolvesPapiInsideGradientsOncePerUniqueToken() {
@@ -44,15 +44,15 @@ class MotdTest {
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var resolved = template.resolvePlaceholders(token -> { calls.incrementAndGet(); return "12"; });
         assertEquals(1, calls.get());
-        assertEquals("12/12\n2/20", plain(resolved.render(2, 20, "26.3")));
-        assertEquals("12/12\n3/20", plain(resolved.render(3, 20, "26.3")));
-        assertTrue(plain(template.render(2, 20, "26.3")).contains("%test_value%"));
+        assertEquals("12/12\n2/20", plain(resolved.render(2, 20, "26.4")));
+        assertEquals("12/12\n3/20", plain(resolved.render(3, 20, "26.4")));
+        assertTrue(plain(template.render(2, 20, "26.4")).contains("%test_value%"));
     }
 
     @Test void papiValuesCannotInjectMiniMessageLinesOrRecursiveVariables() {
         var template = new MotdTemplate("<green>%test_value%</green>", "second");
         var resolved = template.resolvePlaceholders(token -> "<red>{online}%other_value%</red>\nthird");
-        var result = resolved.render(2, 20, "26.3");
+        var result = resolved.render(2, 20, "26.4");
         assertEquals("<red>{online}%other_value%</red> third\nsecond", plain(result));
         assertFalse(hasColor(result, NamedTextColor.RED));
         assertTrue(hasColor(result, NamedTextColor.GREEN));
@@ -60,7 +60,7 @@ class MotdTest {
 
     @Test void missingPapiKeepsUnknownTokensAndOversizedValuesFailBeforePublication() {
         var template = new MotdTemplate("%missing_value%", "second");
-        assertEquals("%missing_value%\nsecond", plain(template.resolvePlaceholders(token -> token).render(0, 20, "26.3")));
+        assertEquals("%missing_value%\nsecond", plain(template.resolvePlaceholders(token -> token).render(0, 20, "26.4")));
         assertThrows(IllegalArgumentException.class,
                 () -> template.resolvePlaceholders(token -> "x".repeat(65537)));
     }

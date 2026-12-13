@@ -110,6 +110,12 @@ public final class NativeTectonicFunctions {
                 }
 
                 @Override public RandomSource createRandom(Identifier name) { return context.createRandom(name); }
+                @Override public net.minecraft.world.level.levelgen.densityfunction.op.upscale.Upscaler.Cache upscalerCache() {
+                    return context.upscalerCache();
+                }
+                @Override public net.minecraft.world.level.levelgen.VerticalAnchor.Context verticalAnchors() {
+                    return context.verticalAnchors();
+                }
                 @Override public RandomSource createEndIslandRandom() { return context.createEndIslandRandom(); }
             });
         }
@@ -172,18 +178,18 @@ public final class NativeTectonicFunctions {
             shiftX.sampleVolume(context, target, volume);
             try (var zShift = context.acquireBuffer(volume)) {
                 shiftZ.sampleVolume(context, zShift, volume);
-                int index = 0;
                 for (int z = 0; z < volume.sizeZ(); z++) {
                     double blockZ = volume.blockZ(z);
                     for (int x = 0; x < volume.sizeX(); x++) {
                         double blockX = volume.blockX(x);
                         for (int y = 0; y < volume.sizeY(); y++) {
+                            int index = volume.indexUnchecked(x, y, z);
                             double shiftedX = smooth ? (blockX + target.get(index)) * scale
                                     : blockX * scale + target.get(index);
                             double shiftedZ = smooth ? (blockZ + zShift.get(index)) * scale
                                     : blockZ * scale + zShift.get(index);
                             float sample = noise.get(shiftedX, 0.0, shiftedZ) * multiplier;
-                            target.set(index++, smooth ? sample : sample + offset);
+                            target.set(index, smooth ? sample : sample + offset);
                         }
                     }
                 }

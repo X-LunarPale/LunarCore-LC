@@ -556,7 +556,7 @@ class OptionalVerificationTest {
         health.sample(new ServerHealth.Sample(System.currentTimeMillis(), 1, 20, 20.0, 5.0, "Paper", List.of()));
         setField(QQAuthModule.class, module, "health", health);
         String status = module.groupMessage("group", "qq", "/账号状态").reply();
-        assertTrue(status.startsWith("🌙 **LunaAzure · 琉月·冰澜**\n\n**账号状态**"));
+        assertTrue(status.startsWith("🌙 **LunarCore 琉月**\n\n**账号状态**"));
         assertTrue(status.contains("👤 **账号**：`Player`"));
         assertTrue(status.contains("📋 **状态**：🟢 在线 · 已登录"));
         assertFalse(status.contains(uuid.toString()));
@@ -645,7 +645,7 @@ class OptionalVerificationTest {
         module.config().set("messages.group.server-name", "Test_Server [联动]");
         module.applyMessages(module.config());
         var health = new ServerHealth(15_000);
-        health.sample(new ServerHealth.Sample(System.currentTimeMillis(), 1, 20, 19.5, 40.0, "Paper 26.3",
+        health.sample(new ServerHealth.Sample(System.currentTimeMillis(), 1, 20, 19.5, 40.0, "Paper 26.4",
                 List.of(new ServerHealth.WorldState("extreme_world", "private-world-uuid", "NORMAL", 1))));
         setField(QQAuthModule.class, module, "health", health);
 
@@ -658,7 +658,7 @@ class OptionalVerificationTest {
         assertTrue(status.contains("⏱ **MSPT**：40.00 ms"));
         assertFalse(status.contains("extreme_world"));
         assertFalse(status.contains("已加载"));
-        assertTrue(status.contains("⚙ **版本**：`Paper 26.3`"));
+        assertTrue(status.contains("⚙ **版本**：`Paper 26.4`"));
         assertFalse(status.contains("private-world-uuid"));
 
         String payload = GroupProtocol.reply(result);

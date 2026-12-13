@@ -138,7 +138,7 @@ class NativeTectonicFunctionsTest {
 
     @Test void allThreeSeedAliasesMatchTheOfficialHashAndRemainWorldLocal() {
         long seed = 123456789L;
-        var random = RandomState.create(noises, seed, vanillaSettings);
+        var random = RandomState.createForTesting(noises, seed, vanillaSettings);
         var controlBefore = random.getOrCreateNoise(net.minecraft.world.level.levelgen.Noises.CONTINENTALNESS)
                 .get(21.5, 0.0, -42.75);
         for (String suffix : new String[]{"continentalness", "erosion", "ridge"}) {
@@ -150,11 +150,11 @@ class NativeTectonicFunctionsTest {
                 assertEquals(expected.get(coordinate * 0.125 + 3.5, 0.0, -coordinate * 0.125 - 2.25),
                         sampler.sampleValue(SamplerContext.EMPTY_UNCACHED, coordinate, 87, -coordinate));
             }
-            var duplicate = RandomState.create(noises, seed, vanillaSettings);
+            var duplicate = RandomState.createForTesting(noises, seed, vanillaSettings);
             assertEquals(random.sampleBlockValueUncached(function, 128, 87, 511),
                     duplicate.sampleBlockValueUncached(function, 128, 87, 511));
             assertNotEquals(random.sampleBlockValueUncached(function, 128, 87, 511),
-                    RandomState.create(noises, seed + 1, vanillaSettings)
+                    RandomState.createForTesting(noises, seed + 1, vanillaSettings)
                             .sampleBlockValueUncached(function, 128, 87, 511));
             var encoded = DensityFunction.CODEC.encodeStart(lookup.createSerializationContext(JsonOps.INSTANCE), function)
                     .getOrThrow();
@@ -174,7 +174,7 @@ class NativeTectonicFunctionsTest {
         long seed = 123456789L;
         Noise expected = referenceNoise(name, seed);
         var volume = new DensityVolume(3, 2, 2, 10421, -64, -8731, 4, 8, 4);
-        var random = RandomState.create(noises, seed, vanillaSettings);
+        var random = RandomState.createForTesting(noises, seed, vanillaSettings);
         for (boolean smooth : new boolean[]{false, true}) {
             JsonObject json = noiseJson("lc_terrain:config_noise", name);
             json.addProperty("xz_scale", 0.13f);
@@ -203,7 +203,7 @@ class NativeTectonicFunctionsTest {
 
     @Test void configNoiseRangeContainsScaledAndOffsetPointAndVolumeValues() {
         var volume = new DensityVolume(3, 2, 2, 10421, -64, -8731, 4, 8, 4);
-        var random = RandomState.create(noises, 123456789L, vanillaSettings);
+        var random = RandomState.createForTesting(noises, 123456789L, vanillaSettings);
         float[][] transforms = {{-3.5f, 1000.0f}, {2.75f, -1000.0f}, {0.0f, 12.0f}};
         for (float[] transform : transforms) {
             for (boolean smooth : new boolean[]{false, true}) {
@@ -266,7 +266,7 @@ class NativeTectonicFunctionsTest {
         var constructor = MaterialRuleContext.class.getDeclaredConstructors()[0];
         constructor.setAccessible(true);
         return (MaterialRuleContext) constructor.newInstance(null, null,
-                new DensityVolume(16, 1, 16, 0, 0, 0), null, null, null, Set.of());
+                new DensityVolume(16, 1, 16, 0, 0, 0), null, null, Set.of(), null);
     }
 
     private static void set(Object target, String name, Object value) throws Exception {

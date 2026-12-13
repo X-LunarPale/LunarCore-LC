@@ -52,7 +52,7 @@ public final class GrimBridge implements AutoCloseable {
             owner = loader.loadClass("ac.grim.grimac.api.plugin.BasicGrimPlugin")
                     .getConstructor(java.util.logging.Logger.class, java.io.File.class, String.class, String.class, java.util.Collection.class)
                     .newInstance(module.logger(), module.dataFolder(), "LunarCore-anticheat-" + java.util.UUID.randomUUID(),
-                            module.description().version(), List.of("琉月·冰澜"));
+                            module.description().version(), List.of("琉月"));
             // Resolve all getters once. Grim reuses FlagEvent, so copy primitives/Strings inside handle().
             SnapshotReader reader = new SnapshotReader(eventType, loader);
             listener = Proxy.newProxyInstance(loader, new Class<?>[]{listenerType}, (proxy, method, args) -> {

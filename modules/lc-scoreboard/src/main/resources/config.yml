@@ -1,6 +1,6 @@
 display-enabled: true
 default-mode: sidebar
-title: '<#8ed7ec><bold>琉月·冰澜</bold></#8ed7ec>'
+title: '<#8ed7ec><bold>LunarCore 琉月</bold></#8ed7ec>'
 lines:
   - '<#e4c38a>◆</#e4c38a> <white>{player}</white>'
   - '<#93cbd5>称号</#93cbd5> <white>{title}</white>'
@@ -12,7 +12,7 @@ lines:
   - '<#93cbd5>延迟</#93cbd5> <white>{ping} ms</white>'
 admin:
   enabled: true
-  title: '<#8ed7ec><bold>琉月·冰澜</bold></#8ed7ec> <#e4c38a>· 管理</#e4c38a>'
+  title: '<#8ed7ec><bold>LunarCore 琉月</bold></#8ed7ec> <#e4c38a>· 管理</#e4c38a>'
   lines:
     - '<#e4c38a>◆</#e4c38a> <white>{player}</white>'
     - '<#93cbd5>称号</#93cbd5> <white>{title}</white>'

@@ -83,7 +83,7 @@ with sync_playwright() as playwright:
                 "schedulePhase": phase, "scheduleStart": settings["scheduleStart"], "scheduleEnd": settings["scheduleEnd"],
                 "nextTransitionAt": transition, "serverTime": now.isoformat(),
                 "allowJoin": settings["allowJoin"], "kickOnline": settings["kickOnline"],
-                "online": 3, "max": 100, "version": "26.3", "eligible": 2 if active else 0,
+                "online": 3, "max": 100, "version": "26.4", "eligible": 2 if active else 0,
             }]
 
         def respond(route):

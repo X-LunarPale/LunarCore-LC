@@ -1,4 +1,5 @@
 <script setup>
+import RelatedPanels from '../components/RelatedPanels.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
@@ -101,9 +102,10 @@ onMounted(loadWl)
 <template>
   <div class="page server-page">
     <header class="page-header">
-      <h1 class="page-title">{{ t('服务器操作') }}</h1>
+      <h1 class="page-title"><Icon name="server" />{{ t('服务器操作') }}</h1>
       <el-button :loading="saving" @click="save"><Icon name="save" :size="15" />{{ t('保存所有世界') }}</el-button>
     </header>
+    <RelatedPanels :namespaces="['world', 'multiverse', 'terrain', 'structures', 'performance']" />
     <el-tabs v-model="tab">
       <el-tab-pane :label="t('全服广播')" name="broadcast" lazy :class="{ 'lc-pane-in': tab === 'broadcast' }">
         <section class="broadcast-layout">

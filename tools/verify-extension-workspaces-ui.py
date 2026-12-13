@@ -166,7 +166,7 @@ TERRAIN_CONFIG = {
     "advanced": {"global_terrain.min_y": -64, "general.snow_start_offset": 0},
 }
 TERRAIN = {
-    "supported": True, "gameVersion": "26.3",
+    "supported": True, "gameVersion": "26.4",
     "upstream": {"name": "Tectonic", "version": "3.0.29", "license": "MIT"},
     "defaults": TERRAIN_CONFIG,
     "presets": [{"id": "alpine", "name": "宏伟山脉", "config": TERRAIN_CONFIG}],

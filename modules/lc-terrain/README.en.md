@@ -2,13 +2,13 @@
 
 [简体中文](README.md)
 
-Ports Tectonic 3.0.29 server terrain features to Paper 26.3. Open **Server → Tectonic terrain** to create separate worlds with configurable mountains, continents, oceans, caves, underground rivers, climate and height.
+Ports Tectonic 3.0.29 server terrain features to Paper 26.4. Open **Server → Tectonic terrain** to create separate worlds with configurable mountains, continents, oceans, caves, underground rivers, climate and height.
 
 No Fabric, NeoForge or datapack is required. The primary overworld keeps its generation settings.
 
 ## Install
 
-Use Java 25 and Paper 26.3. Native interfaces are checked instead of requiring a fixed Paper build number.
+Use Java 25 and Paper 26.4. Native interfaces are checked instead of requiring a fixed Paper build number.
 
 1. Update the LunarCore core and place `lc-terrain.jar` in `plugins/LunarCore/modules/`.
 2. Put `LC-Terrain-Agent.jar` beside the Paper JAR.
@@ -115,7 +115,7 @@ Implementations cover terrain density, slopes, river decorations, ore overrides,
 WebUI replaces the mod's client configuration screen. Block-for-block identity with the mod is not promised. Larger heights increase generation and memory costs; choose settings appropriate to the server.
 
 ```powershell
-.\gradlew.bat :terrain-agent:test :lc-terrain:test :terrain-agent:jar :lc-terrain:jar "-Plc.paperServerHome=E:/LC-Test-26.3"
+.\gradlew.bat :terrain-agent:test :lc-terrain:test :terrain-agent:jar :lc-terrain:jar "-Plc.paperServerHome=E:/LC-Test-26.4"
 ```
 
 Omit the local Paper property to use the configured development bundle. Tests cover native serialization, height bounds, climate isolation, monument reloads, blending data and command sampling. `tools/terrain-native-probe/` is a separate test fixture.

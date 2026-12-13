@@ -4,14 +4,45 @@ import { api, socket } from '../api'
 import { useAutoRefresh } from '../utils/autoRefresh'
 import { formatBytes, formatDateTime, formatDuration } from '../utils/format'
 import { STALE_SAMPLE_MS, isMetricValue, isSampleTime, mergeHistory, sampleStatus } from '../utils/dashboard-history'
+import { useApp } from '../stores/app'
 import { useAuth } from '../stores/auth'
 import Sparkline from '../components/Sparkline.vue'
+import MetricReel from '../components/MetricReel.vue'
 import { localeTag, t } from '../i18n'
 
 const auth = useAuth()
+const app = useApp()
+const warningLogs = { name: 'console', query: { level: 'WARN' } }
+const issues = computed(() => {
+  const logs = auth.can('core.console.view') ? warningLogs : null
+  const perf = app.panels.find(p => p.namespace === 'performance')
+  const diagnostics = perf ? { name: 'panel', params: { ns: perf.namespace, id: perf.id } } : logs
+  const point = latestSample.value
+  if (!point) return []
+  if (freshness.value === 'stale') return [{ label: '数据已过期', to: logs }]
+  const result = []
+  if (isMetricValue(point.tps) && point.tps < 18) result.push({ label: 'TPS 偏低', to: diagnostics })
+  if (isMetricValue(point.mspt) && point.mspt > 50) result.push({ label: '每刻耗时超过 50 ms', to: diagnostics })
+  if (data.value?.memoryMax > 0 && point.memory / data.value.memoryMax >= .9) result.push({ label: '内存使用率达到 90%', to: diagnostics })
+  return result
+})
 const data = ref(null)
 const tab = ref('performance')
 const loading = ref(false)
+const refreshing = ref(false)
+const refreshResult = ref('')
+let refreshTimer
+async function refreshNow() {
+  if (loading.value || refreshing.value) return
+  clearTimeout(refreshTimer)
+  refreshResult.value = ''
+  refreshing.value = true
+  await load()
+  if (!refreshing.value) return
+  refreshing.value = false
+  refreshResult.value = error.value ? 'circle-alert' : 'circle-check'
+  refreshTimer = setTimeout(() => { refreshResult.value = '' }, 1300)
+}
 const clock = ref(performance.now())
 const serverClock = ref(null)
 const history = ref([])
@@ -97,7 +128,9 @@ onMounted(() => {
   })
 })
 onUnmounted(() => {
+  refreshing.value = false
   clearInterval(timer)
+  clearTimeout(refreshTimer)
   loadSequence++
   off && off()
 })
@@ -128,7 +161,7 @@ const trends = computed(() => {
       color: 'var(--el-color-warning)', format: formatMspt, detail: t('每刻耗时')
     },
     {
-      key: 'memory', label: '内存', max: d.memoryMax || null, value: memPct == null ? '-' : `${memPct}%`, format: formatBytes,
+      key: 'memory', label: '内存', color: 'var(--lc-accent)', max: d.memoryMax || null, value: memPct == null ? '-' : `${memPct}%`, format: formatBytes,
       detail: `${formatBytes(point.memory)} / ${formatBytes(d.memoryMax)}`
     },
     {
@@ -136,7 +169,7 @@ const trends = computed(() => {
       color: 'var(--lc-focus-ink)', format: formatPercent,
       detail: t('系统 {percent} · {cores} 核', { percent: d.cpuSystem >= 0 ? formatPercent(d.cpuSystem) : '-', cores: d.cores })
     },
-    { key: 'online', label: '在线玩家', value: `${point.online ?? '-'} / ${d.maxPlayers ?? '-'}`, detail: t('当前在线 / 人数上限') }
+    { key: 'online', label: '在线玩家', color: 'var(--lc-accent)', value: `${point.online ?? '-'} / ${d.maxPlayers ?? '-'}`, detail: t('当前在线 / 人数上限') }
   ]
 })
 const formatMspt = value => isMetricValue(value) ? value.toFixed(1) + ' ms' : '-'
@@ -145,38 +178,34 @@ const formatPercent = value => isMetricValue(value) ? value.toFixed(1) + '%' : '
 
 <template>
   <div class="page dashboard-page">
-    <header class="page-header">
+    <header class="dashboard-heading">
       <h1 class="page-title">{{ t('运行总览') }}</h1>
-      <el-tooltip :content="t('刷新')"><el-button :aria-label="t('刷新')" :loading="loading" @click="load"><Icon name="refresh-cw" :size="15" /></el-button></el-tooltip>
+      <div class="health" role="status" v-if="data || latestTime">
+        <strong :style="{ color: serverHealth.color }"><Icon :key="serverHealth.label" class="health-icon" :name="serverHealth.icon" :size="16" />{{ t(serverHealth.label) }}</strong>
+        <span><Icon name="clock" :size="15" />{{ t('运行时长') }} {{ uptimeDisplay }}</span>
+      </div>
+      <nav class="shortcuts">
+        <RouterLink v-if="auth.can('core.players.view')" to="/players"><Icon name="users" :size="16" />{{ t('在线玩家') }} <b><MetricReel :value="latestSample?.online ?? '–'" /> / {{ data?.maxPlayers ?? '–' }}</b></RouterLink>
+        <button v-if="data?.worldCount != null" type="button" @click="tab = 'worlds'"><Icon name="globe" :size="16" />{{ t('{worlds} 个世界 · {chunks} 个区块', { worlds: data.worldCount, chunks: data.chunks }) }}</button>
+        <RouterLink v-if="auth.can('core.console.view')" :to="warningLogs"><Icon name="terminal" :size="15" />{{ t('查看告警日志') }}</RouterLink>
+      </nav>
     </header>
-    <el-alert v-if="error" type="error" :title="error" show-icon :closable="false" class="load-error" />
+    <el-alert v-if="error" type="error" :title="error" show-icon :closable="false" class="load-error"><el-button @click="load" :loading="loading">{{ t('重试') }}</el-button></el-alert>
     <el-skeleton v-if="!data && !error" :rows="6" animated />
-    <dl v-if="data || latestTime" class="overview-strip" :aria-label="t('关键运行指标')">
-      <div class="health-summary">
-        <dt class="visually-hidden">{{ t('服务器进程') }}</dt>
-        <dd class="health-label" role="status" :style="{ color: serverHealth.color }">
-          <Icon :name="serverHealth.icon" :size="16" />{{ t(serverHealth.label) }}
-        </dd>
-        <dd v-if="latestTime" class="sample-age">
-          <span>{{ t('最后更新') }}</span>
-          <time :datetime="isoTime(latestTime)" :title="formatDateTime(latestTime)">{{ updatedAt }}</time>
-        </dd>
-      </div>
-      <div>
-        <dt>{{ t('运行时长') }}</dt>
-        <dd>{{ uptimeDisplay }}</dd>
-      </div>
-      <div v-if="data?.worldCount != null" class="world-summary">
-        <dt class="visually-hidden">{{ t('世界与区块') }}</dt>
-        <dd>
-          <button type="button" class="overview-link" @click="tab = 'worlds'">
-            <Icon name="globe" :size="16" />
-            {{ t('{worlds} 个世界 · {chunks} 个区块', { worlds: data.worldCount, chunks: data.chunks }) }}
-            <Icon name="chevron-right" :size="14" />
-          </button>
-        </dd>
-      </div>
-    </dl>
+    <section class="issues" v-if="issues.length" role="status">
+      <Icon name="triangle-alert" :size="17" />
+      <template v-for="issue in issues" :key="issue.label">
+        <RouterLink v-if="issue.to" :to="issue.to">{{ t(issue.label) }}<Icon name="chevron-right" :size="14" /></RouterLink>
+        <span v-else>{{ t(issue.label) }}</span>
+      </template>
+    </section>
+    <div class="trend-workspace">
+    <div class="sample-age" v-if="latestTime">
+      <span>{{ t('最后更新') }} <time :datetime="isoTime(latestTime)" :title="formatDateTime(latestTime)">{{ updatedAt }}</time></span>
+      <button type="button" class="lc-icon-button refresh-now" :aria-label="t('刷新')" :title="t('刷新')" :disabled="loading" @click="refreshNow">
+        <Icon :key="refreshResult" :name="refreshResult || 'refresh-cw'" :class="{ refreshing, success: refreshResult === 'circle-check', failed: refreshResult === 'circle-alert' }" :size="16" />
+      </button>
+    </div>
     <el-tabs v-if="trends.length" v-model="tab">
       <el-tab-pane :label="t('性能趋势')" name="performance">
         <section :class="{ 'lc-pane-in': tab === 'performance' }" :aria-label="t('性能趋势')">
@@ -190,7 +219,7 @@ const formatPercent = value => isMetricValue(value) ? value.toFixed(1) + '%' : '
                 – <time :datetime="isoTime(latestTime)" :title="formatDateTime(latestTime)">{{ formatTime(latestTime) }}</time>
               </template>
             </span>
-            <button v-if="selectedTime != null" type="button" class="overview-link clear-selection" @click="selectTime(null)">{{ t('清除选择') }}</button>
+            <button v-if="selectedTime != null" type="button" class="overview-link clear-selection" @click="selectTime(null)"><Icon name="rotate-ccw" :size="13" />{{ t('清除选择') }}</button>
           </div>
           <div class="trend-grid">
             <article v-for="series in trends" :key="series.key" class="trend-sample" :class="{ 'trend-sample-wide': series.key === 'online' }" :aria-labelledby="`trend-${series.key}`">
@@ -201,7 +230,7 @@ const formatPercent = value => isMetricValue(value) ? value.toFixed(1) + '%' : '
                   </RouterLink>
                   <template v-else>{{ t(series.label) }}</template>
                 </h2>
-                <strong :style="{ color: series.valueColor }">{{ series.value }}</strong>
+                <strong :style="{ color: series.valueColor }"><MetricReel :value="series.value" /></strong>
               </header>
               <Sparkline :samples="history" :metric="series.key" :label="t(series.label)" :max="series.max"
                 :color="series.color" :format="series.format" :format-time="formatTime"
@@ -227,54 +256,63 @@ const formatPercent = value => isMetricValue(value) ? value.toFixed(1) + '%' : '
         </dl>
       </el-tab-pane>
     </el-tabs>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.dashboard-page { container-type: inline-size; }
-.page-header { align-items: center; margin-bottom: 16px; }
-.page-header .el-button { width: 34px; padding: 0; }
-.load-error { margin-bottom: 16px; }
-.section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; font-size: 12px; color: var(--lc-text-soft); }
-.overview-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr); align-items: center; gap: 8px 16px; margin: 0 0 12px; padding: 10px 16px; border-radius: var(--lc-radius-control); background: var(--lc-surface-muted); }
-.overview-strip > div { min-width: 0; }
-.overview-strip > div + div { padding-inline-start: 16px; border-inline-start: 1px solid var(--lc-line); }
-.overview-strip dt { margin-bottom: 2px; color: var(--lc-text-soft); font-size: 12px; }
-.overview-strip dd { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; margin: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.overview-strip .sample-age { color: var(--lc-text-soft); font-size: 12px; font-weight: 400; margin-top: 2px; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.overview-link { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: start; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
-.overview-link > .lc-icon { flex: none; }
-.overview-link:hover { color: var(--lc-text); text-decoration: underline; text-underline-offset: 3px; }
-.overview-link > .lc-icon:last-child { color: var(--lc-text-soft); }
-.trend-timeline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; min-height: 36px; color: var(--lc-text-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
-.clear-selection { min-height: 36px; padding: 0 4px; font-weight: 500; }
-.trend-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px 16px; padding-block: 0 12px; }
-.trend-sample { min-width: 0; padding-top: 8px; border-top: 1px solid var(--lc-line); }
-.trend-heading { display: grid; gap: 2px; margin-bottom: 6px; }
-.trend-heading h2 { margin: 0; color: var(--lc-text-soft); font-size: 13px; font-weight: 500; }
-.trend-heading strong { font-size: 24px; line-height: 1.25; font-weight: 620; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.trend-detail { margin: 3px 0 0; color: var(--lc-text-soft); font-size: 12px; overflow-wrap: anywhere; }
-.server-summary { max-width: 740px; margin: 0; }
-.server-summary > div { display: grid; grid-template-columns: minmax(94px, 1fr) 3fr; gap: 16px; padding-block: 12px; border-bottom: 1px solid var(--lc-line); }
-.server-summary dt { color: var(--lc-text-soft); }
-.server-summary dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-@container (min-width: 310px) {
-  .trend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .trend-sample-wide { grid-column: span 2; }
+.dashboard-page { container-type:inline-size; }
+.dashboard-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px 20px; }
+.dashboard-heading h1 { overflow-wrap:anywhere; }
+.health,.shortcuts,.issues { display:flex; align-items:center; gap:10px 20px; flex-wrap:wrap; }
+.health { font-size:14px; color:var(--lc-text-soft); }
+.health strong,.health span,.shortcuts a,.shortcuts button,.issues a { display:inline-flex; align-items:center; gap:7px; }
+.shortcuts { grid-column:1/-1; gap:8px; }
+.shortcuts a,.shortcuts button { cursor:pointer; min-height:36px; padding:5px 12px; text-decoration:none; border-radius:var(--lc-radius-control); border:1px solid var(--lc-line); background:var(--lc-surface); color:var(--lc-text); font-size:13px; transition:background var(--motion-fast), transform var(--motion-standard) var(--motion-spring); }
+.shortcuts :is(a,button):hover { background:var(--lc-surface-muted); }
+.shortcuts :is(a,button):active { transform:scale(.97); }
+.shortcuts :is(a,button):focus-visible { outline-color:var(--lc-focus-ink); }
+.shortcuts .lc-icon { color:var(--lc-accent); }
+.issues,.load-error { margin-top:16px; }
+.issues { padding:10px 16px; font-size:14px; background:color-mix(in srgb,var(--el-color-warning) 10%,var(--lc-surface)); border:1px solid color-mix(in srgb,var(--el-color-warning) 24%,transparent); border-radius:10px; color:var(--el-color-warning); }
+.issues a { color:inherit; text-decoration:none; }
+.issues a:hover,.overview-link:hover { text-decoration:underline; }
+.trend-workspace { position:relative; margin-top:18px; }
+.sample-age { position:absolute; top:3px; right:0; z-index:1; display:flex; align-items:center; gap:4px; color:var(--lc-text-soft); font-size:13px; }
+.sample-age time,.trend-timeline time { font-variant-numeric:tabular-nums; }
+.refresh-now .success { color:var(--el-color-success); }
+.refresh-now .failed { color:var(--el-color-danger); }
+.trend-timeline .clear-selection { gap:5px; }
+@media (prefers-reduced-motion:no-preference) {
+  .refresh-now .refreshing { animation:wind-up 760ms ease-in-out infinite; }
+  .refresh-now :is(.success,.failed), .health-icon, .clear-selection { animation:ack 250ms var(--motion-spring); }
+  @keyframes wind-up { 0% { rotate:0deg; } 14% { rotate:-24deg; } 85%,100% { rotate:360deg; } }
+  @keyframes ack { from { opacity:.25; scale:.67; } }
 }
-@container (min-width: 660px) {
-  .trend-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.trend-workspace :deep(.el-tabs__nav-wrap) { padding-right:185px; }
+.trend-timeline,.section-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; color:var(--lc-text-soft); font-size:13px; }
+.trend-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.trend-sample { padding:18px 22px 14px; background:var(--lc-surface); border:1px solid var(--lc-line); border-radius:var(--lc-radius-shell); --sparkline-height:82px; }
+.trend-sample-wide { grid-column:1/-1; }
+.trend-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.trend-heading h2 { font-size:16px; font-weight:600; margin:0; }
+.trend-heading strong { font-size:22px; font-weight:620; font-variant-numeric:tabular-nums; }
+.trend-detail { margin:10px 0 0; color:var(--lc-text-soft); font-size:13px; }
+.overview-link { display:inline-flex; align-items:center; border:0; background:transparent; color:var(--lc-accent); padding:0; cursor:pointer; text-decoration:none; }
+.server-summary { margin:0; background:var(--lc-surface); border:1px solid var(--lc-line); border-radius:var(--lc-radius-shell); padding:4px 22px; }
+.server-summary > div { display:grid; grid-template-columns: min(34%,180px) 1fr; gap:12px; padding:16px 0; }
+.server-summary > div + div { border-top:1px solid var(--lc-line); }
+.server-summary dt { color:var(--lc-text-soft); }
+.server-summary dd { margin:0; overflow-wrap:anywhere; }
+@container(max-width:740px) {
+  .dashboard-heading { grid-template-columns:minmax(0,1fr); }
+  .sample-age { position:static; justify-content:flex-end; margin-top:6px; }
+  .trend-workspace { margin-top:0; }
+  .trend-workspace :deep(.el-tabs__nav-wrap) { padding-right:0; }
+  .shortcuts { gap:6px; }
+  .shortcuts a,.shortcuts button { font-size:12px; padding:5px 9px; }
+  .health { font-size:13px; gap:10px; }
+  .trend-sample { padding:14px 15px; }
 }
-@container (min-width: 1050px) {
-  .trend-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 20px; }
-  .trend-sample-wide { grid-column: auto; }
-}
-@container (max-width: 520px) {
-  .overview-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; padding: 8px 12px 0; }
-  .overview-strip > .world-summary { grid-column: 1 / -1; padding: 0; border-inline-start: 0; border-top: 1px solid var(--lc-line); }
-  .world-summary .overview-link, .clear-selection, .trend-timeline { min-height: 44px; }
-  .trend-grid { --sparkline-height: 64px; gap: 12px 14px; }
-  .trend-heading strong { font-size: 21px; }
-}
+@container(max-width:530px) { .trend-grid { grid-template-columns:minmax(0,1fr); gap:12px; } }
 </style>

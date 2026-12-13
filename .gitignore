@@ -6,6 +6,7 @@ web-ui/dist/
 .idea/
 run/
 run-26.3/
+run-26.4/
 run-alpha2/
 dist-alpha2/
 dist-alpha2-embedded/

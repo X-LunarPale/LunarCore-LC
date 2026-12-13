@@ -47,7 +47,7 @@ useAutoRefresh(() => { if (!s.loading && s.page === 1 && !selected.value) return
 
 <template>
   <div class="page audit-page">
-    <header class="page-header"><h1 class="page-title">{{ t('操作日志') }}</h1></header>
+    <header class="page-header"><h1 class="page-title"><Icon name="scroll-text" />{{ t('操作日志') }}</h1></header>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
     <div class="audit-surface">
       <form class="toolbar" role="search" @submit.prevent="search">

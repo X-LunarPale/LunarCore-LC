@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from './api.js'
 import { t } from './i18n.js'
-import { Castle as Icon } from 'lucide-vue-next'
+import { Castle, ChevronDown, RefreshCw, Globe2, Plug, Check } from 'lucide-vue-next'
 import { commonFlags, families, inheritWorlds, parseConfig, sameRules, setFlags } from './structures.js'
 import { restartOutcome } from './restart.js'
 
@@ -26,6 +26,10 @@ const busy = computed(() => saving.value || confirming.value || !!restarting.val
 const dirty = computed(() => draft.value && !sameRules(draft.value, baseline.value))
 const inherited = computed(() => scopes.value.length > 0 && scopes.value.every(world => !Object.keys(draft.value?.worlds[world] || {}).length))
 const selected = computed(() => draft.value ? commonFlags(draft.value, scopes.value) : {})
+const saved = computed(() => baseline.value ? commonFlags(baseline.value, scopes.value) : {})
+const changed = computed(() => families.filter(({ id }) => selected.value[id] !== saved.value[id]))
+const changedOnly = ref(false)
+const visibleFamilies = computed(() => changedOnly.value ? changed.value : families)
 const active = computed(() => status.value ? commonFlags(status.value.active, scopes.value) : {})
 const scopeWorlds = computed(() => {
   const worlds = new Map((status.value?.worlds || []).map(world => [world.key, world]))
@@ -159,20 +163,27 @@ onUnmounted(() => { disposed = true; clearInterval(timer) })
 </script>
 
 <template>
-  <section class="card structures-workspace" v-loading="loading && !status">
-    <div class="card-title"><Icon name="castle" :size="16" />{{ t('结构美化') }}
+  <section class="structures-workspace" v-loading="loading && !status">
+    <header><Castle :size="21" aria-hidden="true"/><h1>{{ t('结构美化') }}</h1>
       <el-tag v-if="status?.restartRequired" type="warning" size="small">{{ t('等待重启') }}</el-tag>
+    </header>
+    <p class="section-description">{{ t('仅影响新建世界和新生成的区块。保存后重启生效。') }}</p>
+    <div v-if="absent" class="unavailable" role="status">
+      <Plug :size="26" aria-hidden="true"/>
+      <div>
+        <strong>{{ t('结构生成插件不可用') }}</strong>
+        <p v-if="error && t(error) !== t('结构生成插件不可用')">{{ t(error) }}</p>
+        <p>{{ t('从独立插件仓库下载 LunarCoreStructures.jar，放入 plugins 文件夹后完整重启。') }}</p>
+      </div>
     </div>
-    <p class="section-description">{{ t('为每类结构选择原版或 YUNG’s 生成方式，只在新生成的区块和新建世界中生效，保存后完整重启服务器。') }}</p>
-    <el-alert v-if="absent" :closable="false" type="info" :title="t('结构生成插件不可用')"
-      :description="`${t(error)}。${t('从独立插件仓库下载 LunarCoreStructures.jar，放入 plugins 文件夹后完整重启。')}`" />
     <el-alert v-if="error && !absent" :closable="false" type="error" :title="t(error)" />
     <el-alert v-if="restartNotice" :closable="false" :type="restartTone" :title="t(restartNotice)" />
     <template v-if="draft">
       <div class="structure-toolbar">
         <button type="button" class="scope-toggle" :aria-expanded="scopeOpen" aria-controls="structure-scope-list" @click="scopeOpen = !scopeOpen">
-          <svg class="scope-caret" :class="{ open: scopeOpen }" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 0.5 9 5 2 9.5z" /></svg>
+          <Globe2 :size="17" aria-hidden="true"/>
           <span>{{ t('设置范围') }}</span><strong>{{ scopeSummary }}</strong>
+          <ChevronDown class="scope-caret" :class="{ open: scopeOpen }" :size="16" aria-hidden="true" />
         </button>
         <el-switch v-if="scopes.length" :model-value="inherited" :disabled="busy" :active-text="t('继承全服设置')"
           :aria-label="t('继承全服设置')" @change="value => inheritWorlds(draft, scopes, value)" />
@@ -190,14 +201,30 @@ onUnmounted(() => { disposed = true; clearInterval(timer) })
           </el-tooltip>
         </div>
       </div>
+      <div class="filters" role="group" :aria-label="t('生成方式')">
+        <button type="button" :aria-pressed="!changedOnly" @click="changedOnly = false">{{ t('全部结构') }} <span>{{ families.length }}</span></button>
+        <button type="button" :aria-pressed="changedOnly" @click="changedOnly = true">{{ t('已修改') }} <span>{{ changed.length }}</span></button>
+      </div>
       <div class="structure-grid">
-        <div v-for="family in families" :key="family.id" class="structure-option">
-          <div><strong>{{ t(family.label) }}</strong><small>{{ t('当前：{mode}', { mode: mode(active[family.id]) }) }}</small>
-            <small v-if="selected[family.id] === null">{{ t('所选世界设置不同，切换后统一') }}</small></div>
-          <el-switch :model-value="selected[family.id] === true" :disabled="busy || inherited || !!error || absent"
-            :active-text="'YUNG’s'" :inactive-text="t('原版')" inline-prompt :aria-label="t(family.label)"
-            @change="value => setFlags(draft, scopes, family.id, value)" />
+        <div v-for="family in visibleFamilies" :key="family.id" class="structure-option"
+          :class="{ edited: selected[family.id] !== saved[family.id] }">
+          <div>
+            <strong>{{ t(family.label) }}</strong>
+            <small>{{ t('当前：{mode}', { mode: mode(active[family.id]) }) }}</small>
+            <small v-if="selected[family.id] === null">{{ t('所选世界设置不同，切换后统一') }}</small>
+          </div>
+          <div class="modes" role="group" :aria-label="`${t(family.label)} · ${t('本次设置')}`">
+            <button v-for="flag in [false,true]" :key="String(flag)" type="button"
+              :aria-pressed="selected[family.id] === flag" :disabled="busy || inherited || !!error || absent"
+              @click="setFlags(draft, scopes, family.id, flag)">
+              <Check v-if="selected[family.id] === flag" :size="13" aria-hidden="true"/>{{ mode(flag) }}
+            </button>
+          </div>
         </div>
+      </div>
+      <div v-if="!visibleFamilies.length" class="empty" role="status">
+        <p>{{ t('此范围内没有待保存的更改。') }}</p>
+        <el-button @click="changedOnly = false">{{ t('查看全部') }}</el-button>
       </div>
       <el-alert v-for="world in status.worlds.filter(w => w.error)" :key="world.key" :closable="false" type="error" :title="`${world.name}: ${t(world.error)}`" />
       <div class="structure-actions">
@@ -208,31 +235,8 @@ onUnmounted(() => { disposed = true; clearInterval(timer) })
         <el-button type="primary" :loading="saving" :disabled="busy || !dirty || !!error || absent" @click="save">{{ t('保存结构设置') }}</el-button>
       </div>
     </template>
-    <el-button v-else-if="error || absent" class="retry" @click="load(true)">{{ t('重新读取') }}</el-button>
+    <el-button v-else-if="error || absent" class="retry" :loading="loading" @click="load(true)">
+      <RefreshCw v-if="!loading" :size="14" aria-hidden="true"/>{{ t('重新读取') }}
+    </el-button>
   </section>
 </template>
-
-<style scoped>
-.structures-workspace{margin-top:16px}.structure-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}.structure-toolbar .el-select{width:240px;max-width:100%}.structure-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.structure-option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid var(--lc-border);border-radius:8px}.structure-option strong{font-size:13px}.structure-option small{display:block;margin-top:5px;color:var(--lc-text-soft)}.section-description{font-size:12px;line-height:1.8;color:var(--lc-text-soft);margin:8px 0}.structure-actions{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}.structure-actions .muted{margin-right:auto;font-size:12px}.retry{margin-top:12px}.el-alert{margin-top:10px}@media(max-width:1100px){.structure-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.structure-grid{grid-template-columns:1fr}.structure-actions .muted{width:100%}.structure-toolbar .el-select{width:100%}}
-</style>
-
-<style scoped>
-.scope-toggle{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 8px 6px 0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-align:left}.scope-toggle strong{font-weight:500;color:var(--lc-text-soft);overflow-wrap:anywhere}.scope-toggle:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:2px;border-radius:4px}.scope-caret{flex:none;width:10px;height:10px;fill:currentColor;transition:transform .15s}.scope-caret.open{transform:rotate(90deg)}.scope-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%, 200px), 1fr));gap:2px 16px;margin:-6px 0 18px;padding:8px 14px;border:1px solid var(--lc-border);border-radius:8px}.scope-list small{margin-left:8px;color:var(--lc-text-soft)}.scope-item{display:flex;align-items:center;gap:6px;min-width:0}.scope-info{padding:0;border:0;background:none;color:var(--lc-text-soft);font:inherit;line-height:1;cursor:help}.scope-info:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:2px;border-radius:50%}
-
-.scope-list :deep(.el-checkbox) {
-  min-width: 0;
-  height: auto;
-  min-height: var(--el-checkbox-height, 32px);
-  margin-right: 0;
-}
-.scope-list :deep(.el-checkbox__input),
-.scope-info {
-  flex: none;
-}
-.scope-list :deep(.el-checkbox__label) {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.4;
-}
-</style>

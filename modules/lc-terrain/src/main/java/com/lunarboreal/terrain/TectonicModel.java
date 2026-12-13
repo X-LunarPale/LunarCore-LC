@@ -18,7 +18,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Adapts Apollo's Tectonic 3.0.29 mod model to native 26.3 functions.
+ * Adapts Apollo's Tectonic 3.0.29 mod model to native 26.4 functions.
  * Upstream attribution and reproducible extraction are in upstream/TECTONIC-NOTICE.txt.
  */
 public final class TectonicModel {
@@ -40,6 +40,8 @@ public final class TectonicModel {
         Resolver resolver = new Resolver(options);
         JsonObject source = MODEL.getAsJsonObject("noiseSettings");
         JsonObject result = source.deepCopy();
+        // In 26.4 the material rule selects the solid block, including the fallback.
+        result.remove("default_block");
         result.getAsJsonObject("noise").addProperty("height", options.height());
         result.getAsJsonObject("noise").addProperty("min_y", options.minY());
         result.add("aquifers", resolver.expandDensity(source.get("aquifers")));
@@ -149,6 +151,20 @@ public final class TectonicModel {
             String type = object.has("type") ? object.get("type").getAsString() : "";
             if ("tectonic:config_constant".equals(type)) return constant(object.get("key").getAsString());
             if ("tectonic:config_noise".equals(type)) return configNoise(object);
+            // The pinned model stores 26.3's combined xz cell size. 26.4 moved
+            // interpolation onto independent per-axis upscalers.
+            if ("minecraft:interpolated".equals(type)) {
+                JsonObject converted = new JsonObject();
+                converted.addProperty("type", "minecraft:upscale");
+                converted.add("input", expandDensity(object.get("input")));
+                for (String axis : new String[]{"x", "y", "z"}) {
+                    JsonObject settings = new JsonObject();
+                    settings.add("cell_size", object.get(axis.equals("y") ? "cell_size_y" : "cell_size_xz"));
+                    settings.addProperty("mode", "interpolate_linear");
+                    converted.add(axis, settings);
+                }
+                return converted;
+            }
             if ("tectonic:config_clamp".equals(type)) {
                 return binary("min", binary("max", expandDensity(object.get("input")),
                         expandDensity(object.get("min"))), expandDensity(object.get("max")));
@@ -230,7 +246,7 @@ public final class TectonicModel {
                 resources.put(key, result);
                 return result;
             } catch (IOException e) {
-                throw new IllegalStateException("Cannot read native 26.3 generator resource " + resource, e);
+                throw new IllegalStateException("Cannot read native 26.4 generator resource " + resource, e);
             }
         }
 

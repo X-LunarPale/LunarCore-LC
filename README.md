@@ -1,6 +1,6 @@
 <h1 style="text-align:center">LunarCore 琉月核心</h1>
 
-**v0.2.0 构建** · Paper 26.3 · Java 25 · GPL v3
+**[v1.0.0 正式版](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)** · Paper 26.4 · Java 25 · GPL v3
 
 **注意：本项目绝大多数由AI-Agent创作！已通过插件及其模块装载兼容性人工测试！**
 
@@ -12,7 +12,7 @@ LunarCore 琉月 为 Minecraft 生存服务器提供基础命令和网页管理�
 
 ## 安装
 
-1. 将核心构建 `LunarCore-0.2.0.jar`（可改名为 `LunarCore.jar`）放入服务端的 `plugins/`；正式下载以发行列表为准。
+1. 下载 [LunarCore-1.0.0.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar)，放入服务端的 `plugins/`。
 2. 启动服务器，等待依赖下载完成。
 3. 在服务器所在电脑打开 `http://127.0.0.1:8765`，按控制台提示登录并修改密码。
 4. 在“模块管理 → 模块市场”安装需要的功能，下载完成后完整重启。

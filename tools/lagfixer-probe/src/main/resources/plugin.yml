@@ -1,7 +1,7 @@
 name: LagFixerProbe
 version: 1.0
 main: com.lunarboreal.probe.LagFixerProbe
-api-version: '26.3'
+api-version: '26.4'
 depend: [LunarCore]
 commands:
   lagfixerprobe:

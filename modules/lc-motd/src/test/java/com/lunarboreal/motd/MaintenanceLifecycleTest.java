@@ -138,7 +138,7 @@ class MaintenanceLifecycleTest {
             previousApi = LC.isLoaded() ? LC.get() : null;
             List<Player> players = List.of(player("visitor", visitorKicks), player("trusted_user", trustedKicks));
             serverField.set(null, proxy(Server.class, (name, args) -> switch (name) {
-                case "getMinecraftVersion" -> "26.3";
+                case "getMinecraftVersion" -> "26.4";
                 case "getOnlinePlayers" -> players;
                 case "getMaxPlayers" -> 100;
                 case "isPrimaryThread" -> true;

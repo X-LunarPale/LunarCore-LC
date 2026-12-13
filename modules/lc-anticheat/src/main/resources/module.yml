@@ -3,6 +3,6 @@ name: 反作弊
 version: '${version}'
 main: com.lunarboreal.anticheat.AntiCheatModule
 description: GrimAC 与 LightningGrim 可选桥接、近期违规记录及后台管理
-authors: [琉月·冰澜]
+authors: [琉月]
 depends: []
 softdepends: []

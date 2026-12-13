@@ -1,10 +1,33 @@
-# v0.2.0
+# LunarCore v1.0.0
 
 [简体中文](../zh-CN/RELEASE.md) | [Home](../../README.en.md)
 
-These notes describe the 0.2.0 build and PR changes; they do not announce a published GitHub Release. Use the repository's [release list](https://github.com/X-LunarPale/LunarCore-LC/releases) for published downloads.
+This release targets Paper 26.4 and Java 25. Start with the [core JAR](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar). For upgrades, stop the server, back up your data, update the core and installed modules together, then restart.
 
-## Changes
+- Updated native terrain generation, performance controls, world management, anti-cheat presets and inventory icons. Terrain requires the matching `LC-Terrain-Agent.jar`.
+- Redesigned sign-in, navigation, dashboard and console. Search with Ctrl / Cmd + K, compare five metrics at a point in time, and use Enter or Shift + Enter to navigate log matches.
+- Forms support per-field undo and save feedback. Confirmation dialogs fit wide screens and wrap long text on phones.
+- The core includes essential commands. Install other modules as needed. External dependencies such as the structures generator, LuckPerms, GrimAC and replay services are separate downloads.
+
+## Attachments
+
+| File | Purpose |
+|---|---|
+| `LunarCore-1.0.0.jar` | Core for `plugins/` |
+| `lc-*.jar` | Optional modules for `plugins/LunarCore/modules/` |
+| `lc-webui-effects.jar` | Optional Liquid Glass and Full motion |
+| `LunarCore-modules-1.0.0.zip` | Official optional modules and the structure management module |
+| `LunarCore-1.0.0-source.zip` | Source and build files |
+| `LunarCore-1.0.0.zip` | Core, modules, source and installation guide |
+| `LC-Terrain-Agent.jar` | Terrain startup agent, placed in the server directory |
+| `lc-structures-web.jar` | Structure management; download the generation plugin separately |
+| `LcMultiverseWeb.jar`, `LcPlayerTitleWeb.jar` | Optional standalone plugins |
+| `module-market.json` | Module versions, dependencies and downloads |
+| `SHA256SUMS.txt` | Download checksums |
+
+See [Installation](INSTALL.md) for upgrade steps and [Modules](MODULES.md) for optional features.
+
+## v0.2.0 history
 
 - QQ group administration adds `cx <@mention or player>` lookup and mute, ban, kick, unmute and unban commands, including durations and reasons. The game server makes the final authorization decision for bot administrators, genuine group administrators and game-server administrators. Verification and account recovery remain in the original binding group.
 - Punishment, report submission and report closure events can notify the management group. Notifications remain queued until delivery is acknowledged and resume after bot outages; notification retries do not repeat game punishments. Only mute/unmute mirror QQ group restrictions; bans, kicks and warnings send notifications only.
@@ -47,21 +70,3 @@ A full server restart is required. Stop the server, replace the core and any mod
 QQ Official user and group identities are not shared between different appids. Openids received by another bot cannot be substituted into existing bindings. Group mute synchronization requires the original appid's platform route, a valid binding, actual member information and sufficient bot permissions. Proactive notifications also require the group to allow bot messages. Unmatched identities, unsupported APIs and missing permissions must be reported as unsynchronized or failed, never as success.
 
 Terrain still needs `-javaagent:LC-Terrain-Agent.jar` before `-jar` in the Java command. Fully restart after updating the agent.
-
-## Attachments
-
-| File | Purpose |
-|---|---|
-| `LunarCore-0.2.0.jar` | Core for `plugins/` |
-| `lc-*.jar` | Optional modules for `plugins/LunarCore/modules/` |
-| `lc-webui-effects.jar` | Optional Liquid Glass and Full motion |
-| `LunarCore-modules-0.2.0.zip` | Official optional modules and the structure management module |
-| `LunarCore-0.2.0-source.zip` | Source and build files |
-| `LunarCore-0.2.0.zip` | Core, modules, source and installation guide |
-| `LC-Terrain-Agent.jar` | Terrain startup agent, placed in the server directory |
-| `lc-structures-web.jar` | Structure management; download the generation plugin separately |
-| `LcMultiverseWeb.jar`, `LcPlayerTitleWeb.jar` | Optional standalone plugins |
-| `module-market.json` | Module versions, dependencies and downloads |
-| `SHA256SUMS.txt` | Download checksums |
-
-See [Installation](INSTALL.md) for upgrade steps and [Modules](MODULES.md) for optional features.

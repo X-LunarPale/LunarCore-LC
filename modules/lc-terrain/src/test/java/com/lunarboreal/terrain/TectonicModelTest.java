@@ -191,7 +191,7 @@ class TectonicModelTest {
         }
     }
 
-    @Test void keepsGenerationGraphsCompatibleDuringResolverOptimizations() throws Exception {
+    @Test void pinsPaper264GenerationGraphsAcrossResolverOptimizations() throws Exception {
         TerrainOptions[] configurations = {
                 TerrainOptions.defaults(),
                 new TerrainOptions(1024, 2.8, 1.5, true, true, true, true,
@@ -199,15 +199,15 @@ class TectonicModelTest {
                                 "experimental.alternate_erosion_scaling", true))
         };
         String[] expected = {
-                "19f764a24c788ae9a288f8defeda3db9e7df3349ffa97782b0a190e283e6b6f9",
-                "bffe0158b23ecb21239d0bc26efc35270306f4405c72a6122896b0fa12363960"
+                "2844ff38fc323f468baaaee12f50d252ca0a753fd9b0162c993744173d5d5901",
+                "c31fecd7c977bfd34689763cd38813b8c798b36a4a26c79324ff221e16c6c1d3"
         };
         for (int index = 0; index < configurations.length; index++) {
             byte[] graph = TectonicModel.noiseSettings(configurations[index]).toString()
                     .replace(TerrainNamespace.CURRENT + ":", TerrainNamespace.LEGACY + ":")
                     .getBytes(StandardCharsets.UTF_8);
             String digest = java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(graph));
-            assertEquals(expected[index], digest, "Generation graph must match the unoptimized resolver");
+            assertEquals(expected[index], digest, "Generation graph must match the Paper 26.4 #64 model");
         }
     }
 

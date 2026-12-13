@@ -177,7 +177,7 @@ onMounted(load)
 <template>
   <div class="page accounts-page">
     <header class="page-header">
-      <h1 class="page-title">{{ t('账号与角色') }}</h1>
+      <h1 class="page-title"><Icon name="shield-check" />{{ t('账号与角色') }}</h1>
       <div class="page-actions">
         <el-tooltip :content="t('刷新')"><el-button class="refresh-button" :aria-label="t('刷新')" :loading="loading" :disabled="!!busy" @click="load"><Icon name="refresh-cw" :size="15" /></el-button></el-tooltip>
         <el-button v-if="tab === 'users'" type="primary" :disabled="!!busy || loading" @click="openUser()"><Icon name="user-plus" :size="14" />{{ t('新建账号') }}</el-button>

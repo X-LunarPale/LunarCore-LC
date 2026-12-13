@@ -9,7 +9,7 @@
 //       mavenLocal()                                   // 先在 LunarCore 仓库执行 ./gw.sh :lc-api:publishToMavenLocal
 //   }
 //   dependencies {
-//       compileOnly("io.papermc.paper:paper-api:26.2.build.134-stable")
+//       compileOnly("io.papermc.paper:paper-api:26.4.build.64-alpha")
 //       compileOnly("com.lunarboreal:lc-api:1.0.0")   // 或 compileOnly(files("libs/lc-api-1.0.0.jar"))
 //   }
 //

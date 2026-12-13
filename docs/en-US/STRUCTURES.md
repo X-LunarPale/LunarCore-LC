@@ -6,7 +6,7 @@ Use **Server → Structure upgrades** to select vanilla or YUNG’s generation f
 
 ## Installation and settings
 
-Stop the server and place a compatible LunarCore build and `LunarCoreStructures.jar` from [rtiags/LunarCoreStructures](https://github.com/rtiags/LunarCoreStructures) in `plugins/`. Install `lc-structures-web.jar` in `plugins/LunarCore/modules/`. The core must expose `NativeGeneratorDelegate`, and the generation plugin must provide management API v1. The structures JAR is a standalone Paper plugin, not an internal module. Use Java 25 and Paper 26.3.
+Stop the server and place a compatible LunarCore build and `LunarCoreStructures.jar` from [rtiags/LunarCoreStructures](https://github.com/rtiags/LunarCoreStructures) in `plugins/`. Install `lc-structures-web.jar` in `plugins/LunarCore/modules/`. The core must expose `NativeGeneratorDelegate`, and the generation plugin must provide management API v1. The structures JAR is a standalone Paper plugin, not an internal module. Use Java 25 and Paper 26.4.
 
 This local port build has not been published to the upstream module market. If using native terrain, also update its JAR from this bundle's `modules/` directory while stopped, so the interface implementations match this build.
 
@@ -34,4 +34,4 @@ Disabling generation preserves existing buildings. Keep the plugin installed for
 
 Reading and saving use `core.server.manage`. Saves are audited and stale revisions rejected.
 
-The adapter targets Paper 26.3 native noise worlds, including LunarCore Tectonic worlds. Flat and plugin-generated worlds ignore structure settings and keep their existing generation. They cannot be ticked in Settings scope; hover the ⓘ next to the name for details. Folia, Fabric and NeoForge are not runtime targets. See the validation record for tested builds and verification limits.
+The adapter targets Paper 26.4 native noise worlds, including LunarCore Tectonic worlds. Flat and plugin-generated worlds ignore structure settings and keep their existing generation. They cannot be ticked in Settings scope; hover the ⓘ next to the name for details. Folia, Fabric and NeoForge are not runtime targets. See the validation record for tested builds and verification limits.

@@ -8,6 +8,7 @@ import * as schedules from '../src/components/teleport/schedule.js'
 import { requireSuccess } from '../src/utils/panel.js'
 import { t } from '../src/i18n.js'
 import materialIds from '../src/components/inventory/material-ids.json' with { type: 'json' }
+import additionalIds from '../src/components/inventory/additional-items.json' with { type: 'json' }
 
 const renderer = vue.createRenderer({
   createElement: type => ({ type, children: [] }),
@@ -56,7 +57,7 @@ async function environment(context, filename = 'inventory/InventoryManager', pro
   const { descriptor } = parse(source)
   const script = compileScript(descriptor, { id: 'workflow', genDefaultAs: '__component' })
   const scope = {
-    ...vue, ...inventory, ...schedules, t, api, requireSuccess, materialIds,
+    ...vue, ...inventory, ...schedules, t, api, requireSuccess, materialIds, additionalIds,
     useAuth: () => ({ can: permission => permissions.has(permission) }),
     ElMessageBox: messageBox,
     ElMessage: { success: text => notices.push(text) },
@@ -94,6 +95,10 @@ test('inventory icons follow the selected material and fall back for unknown IDs
   await settle()
   assert.ok(env.state.position)
   assert.notEqual(env.state.position.backgroundPosition, sword.backgroundPosition)
+  env.props.type = 'minecraft:ice_ball'
+  await settle()
+  assert.ok(env.state.position)
+  assert.notEqual(env.state.position['--item-atlas'], sword['--item-atlas'])
   env.props.type = 'custom:stone'
   await settle()
   assert.equal(env.state.position, null)

@@ -30,7 +30,7 @@ COMMANDS = (("bind_prefix", "验证"), ("unbind_prefix", "解绑"),
             ("emergency_freeze_prefix", "紧急冻结"), ("unfreeze_prefix", "解除冻结"),
             ("recovery_prefix", "恢复"), ("server_status_prefix", "查询"))
 DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
-DEFAULT_SERVER_NAME = "LunaAzure · 琉月·冰澜"
+DEFAULT_SERVER_NAME = "LunarCore 琉月"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
 VERSION = "2.3.10"
 MAX_RESPONSE_BYTES = 1048576
@@ -71,7 +71,7 @@ TEMPLATE_SAMPLE = {"content": "命令已处理。",
                    "event_type": "服务器通知", "details": "📋 **状态**：🟢 在线\n👥 **玩家**：3 / 30",
                    "accounts": "👤 **账号**：Player_Name\n📋 **状态**：🟢 在线 · 已登录",
                    "states": "🟢 在线 · 已登录", "online": "3", "maximum": "30", "uptime": "2 小时",
-                   "version": "26.3", "amount": "2", "count": "2", "value": "19.9",
+                   "version": "26.4", "amount": "2", "count": "2", "value": "19.9",
                    "units": "2 小时 3 分钟", "remaining": "1 天", "qq": "示例 QQ",
                    "players": "Player_Name、Builder_02", "duration_line": "\n⏱ **时长**：1 小时",
                    "warning_line": "\n📋 **累计警告**：2 次"}

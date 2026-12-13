@@ -88,7 +88,7 @@ async function scriptComponent(path) {
   const script = compileScript(descriptor, { id: path, genDefaultAs: '__component' })
   const scope = {
     ...vue, ...panel, ...format, api, resolveEndpoint, useAutoRefresh, localeTag, t,
-    SectionError: {}, FieldInput: {}, PlayerCell: {}, ChatAppearance: {}, WorkspaceTabs: {},
+    SectionError: {}, FieldInput: {}, PlayerCell: {}, RelatedPanels: {}, ChatAppearance: {}, WorkspaceTabs: {},
     useAuth: () => ({ can: () => true }),
     onBeforeRouteLeave() {}, onBeforeRouteUpdate() {},
     ElMessage: { success() {}, error() {}, warning() {} },

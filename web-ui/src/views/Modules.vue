@@ -85,7 +85,7 @@ useAutoRefresh(() => { if (!loading.value && !busy.value) return load() }, {
 
 <template>
   <div class="page modules-page">
-    <header class="page-header"><h1 class="page-title">{{ t('模块管理') }}</h1></header>
+    <header class="page-header"><h1 class="page-title"><Icon name="blocks" />{{ t('模块管理') }}</h1></header>
     <el-tabs v-model="tab" class="catalog-tabs">
       <el-tab-pane :label="t('已安装')" name="installed">
         <div class="toolbar">
@@ -97,14 +97,15 @@ useAutoRefresh(() => { if (!loading.value && !busy.value) return load() }, {
           <el-alert :title="loaded ? t('模块列表更新失败，正在显示上次读取的内容。') : t('模块列表加载失败')" :description="error" type="error" show-icon :closable="false" />
           <el-button :disabled="loading || !!busy" @click="load">{{ t('重试') }}</el-button>
         </div>
-        <div v-if="loaded" class="list-summary">
+        <div v-if="loaded" class="list-summary" role="status">
           <span>{{ t('已安装 {count} 个模块', { count: items.length }) }}</span>
           <span v-if="shown.length !== items.length">{{ t('当前显示 {count} 项', { count: shown.length }) }}</span>
         </div>
         <div v-loading="loading && !loaded" class="module-list" :aria-busy="loading || !!busy">
+          <TransitionGroup name="module-filter">
           <article v-for="m in shown" :key="m.id" class="module-row">
             <div class="module-main">
-              <Icon class="module-icon" name="package" :size="17" />
+              <Icon class="module-icon" :name="app.panels?.find(p => p.namespace === m.id.replace(/^lc-/, ''))?.icon || 'package'" :size="17" />
               <div class="module-copy">
                 <div class="module-heading">
                   <h2>{{ t(m.name) || m.id }}</h2>
@@ -131,6 +132,7 @@ useAutoRefresh(() => { if (!loading.value && !busy.value) return load() }, {
               </template>
             </div>
           </article>
+          </TransitionGroup>
           <el-empty v-if="loaded && !loading && !shown.length" :description="t('没有找到模块')" :image-size="48" />
         </div>
       </el-tab-pane>
@@ -151,10 +153,14 @@ useAutoRefresh(() => { if (!loading.value && !busy.value) return load() }, {
 .load-error :deep(.el-alert) { flex: 1; min-width: 0; }
 .load-error :deep(.el-alert__description) { overflow-wrap: anywhere; }
 .list-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding-bottom: 9px; color: var(--lc-text-soft); font-size: 12px; }
-.module-list { min-height: 90px; border-top: 1px solid var(--lc-line); }
-.module-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, .22fr) auto; align-items: start; gap: 12px 24px; padding: 14px 0; border-bottom: 1px solid var(--lc-line); }
+.module-list { min-height:90px; background:var(--lc-surface); border:1px solid var(--lc-line); padding:0 clamp(14px,2vw,24px); border-radius:var(--lc-radius-shell); }
+.module-row:last-of-type { border-bottom:0; }
+.module-filter-move { transition:transform var(--motion-standard) var(--motion-spring-soft); }
+.module-filter-enter-active,.module-details[open] .module-meta { animation:lc-pane-in var(--motion-standard) var(--motion-spring-soft); }
+.module-filter-leave-active { display:none; }
+.module-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, .22fr) auto; align-items: start; gap: 12px 24px; padding: 18px 0; border-bottom: 1px solid var(--lc-line); }
 .module-main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
-.module-icon { box-sizing: content-box; flex: none; padding: 7px; border-radius: 8px; background: var(--el-fill-color-light); color: var(--lc-text-soft); }
+.module-icon { box-sizing: content-box; flex: none; padding:10px; border-radius:10px; background:var(--lc-selected-bg); color:var(--lc-accent); }
 .module-copy { min-width: 0; overflow-wrap: anywhere; }
 .module-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .module-heading h2 { margin: 0; font-size: 14px; font-weight: 600; }

@@ -1,6 +1,10 @@
-# 琉月·冰澜 LunarCore Web 面板（web-ui）
+# LunarCore 琉月 Web 面板（web-ui）
 
 Vue 3 + Vite + Vue Router + Pinia + Element Plus，图标 lucide-vue-next。构建产物 `dist/` 会被根项目打包进插件 jar 的 `web/` 目录，由插件内置的 Javalin 服务器提供。
+
+面板默认跟随系统配色。可在登录页或顶栏切换主题与语言。Ctrl / Cmd + K 搜索当前账号可见的功能，方向键选择结果，Enter 打开。仪表盘的五张图表可联动查看同一时刻的数据，控制台支持用 Enter 和 Shift + Enter 跳转到匹配的日志。
+
+背包沿用原有图集，`materials-26.4.png` 为新增的 28 个物品 ID 补充独立图标。开关和面板交互参考 DawnUI 的节奏，使用 Vue 与 CSS 实现，支持系统减少动态效果设置。
 
 ## 构建
 

@@ -31,7 +31,7 @@ For a third-party TAB plugin, add `%lc_creator_badge%` to its player name format
 
 Update LunarCore and `lc-report.jar` from the same build. Add a [FlashbackServer](https://github.com/Zeffut/FlashbackServer) build compatible with your Paper version to `plugins/`, place `lc-report.jar` in `plugins/LunarCore/modules/`, and start the server.
 
-For Paper 26.3 build 238, the creator and report bundle includes `FlashbackServer-1.2.4-lc.1-paper26.3-b238.jar`. SimplyFlashback keeps its `/replay` command, and the bundled build uses `/flashbackserverreplay` for administration.
+Replay recording requires a separate FlashbackServer build compatible with your Paper 26.4 server.
 
 Players use `/report` to open an in-game menu, select an online player, and choose a reason. Submitting a report starts recording the reported player and saves the replay after about 30 seconds. If the player disconnects early, the module tries to save what it has recorded. The report is saved even when recording is unavailable.
 
@@ -43,7 +43,7 @@ Removal deletes only the JAR, keeping settings, databases and worlds. Remove dep
 
 ## Public Downloads and Submissions
 
-The v0.1.0-pre.3 source, module market and release assets are public in [LunarCore-LC](https://github.com/X-LunarPale/LunarCore-LC). Browser downloads and panel installation require neither a GitHub login nor a token.
+The v1.0.0 source, module market and release assets are public in [LunarCore-LC](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0). Browser downloads and panel installation require neither a GitHub login nor a token.
 
 Everyone can [submit modules](../../CONTRIBUTING.en.md) through a PR or Issues. Authors upload files to their own public Releases; the catalog links to those files. Community modules currently use manual installation. The panel installer offers official modules released with the core.
 

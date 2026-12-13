@@ -11,7 +11,7 @@ export function syncPreferences() {
   document.documentElement.lang = LOCALE_TAGS[locale.value]
   document.title = t('结构美化')
   try {
-    document.documentElement.classList.toggle('dark', localStorage.getItem('lc-theme') === 'dark')
+    document.documentElement.classList.toggle('dark', localStorage.getItem('lc-theme') !== 'light')
   } catch { /* storage unavailable */ }
 }
 

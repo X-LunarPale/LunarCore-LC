@@ -1,10 +1,33 @@
-# v0.2.0
+# LunarCore 琉月 v1.0.0 正式版
 
 [English](../en-US/RELEASE.md) | [首页](../../README.md)
 
-以下记录 0.2.0 构建与 PR 的改动，不代表 GitHub Release 已发布。正式下载以仓库[发行列表](https://github.com/X-LunarPale/LunarCore-LC/releases)为准。
+本版面向 Paper 26.4 和 Java 25。首次安装只需[核心 JAR](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar)。升级前请停服备份，配套更新核心和已安装模块，再完整启动。
 
-## 本版变化
+- 更新地形生成、性能优化、世界管理、反作弊预设和背包物品图标。地形模块需要本版 `LC-Terrain-Agent.jar`。
+- 重做登录、导航、仪表盘和控制台。Ctrl / Cmd + K 搜索菜单，拖动曲线联查五项指标，Enter 和 Shift + Enter 跳转到匹配的日志。
+- 表单支持撤销单项修改和保存反馈。修复宽屏确认框过宽的问题，窄屏支持长文本换行。
+- 核心内置基础命令，附加模块按需安装。结构生成、LuckPerms、GrimAC 与录像服务等外部依赖需单独安装。
+
+## 附件
+
+| 文件 | 用途 |
+|---|---|
+| `LunarCore-1.0.0.jar` | 核心，放入 `plugins/` |
+| `lc-*.jar` | 附加模块，放入 `plugins/LunarCore/modules/` |
+| `lc-webui-effects.jar` | 选装液态玻璃和全动效 |
+| `LunarCore-modules-1.0.0.zip` | 官方附加模块及结构美化管理模块 |
+| `LunarCore-1.0.0-source.zip` | 源码与构建文件 |
+| `LunarCore-1.0.0.zip` | 核心、模块、源码与安装说明 |
+| `LC-Terrain-Agent.jar` | 地形启动补丁，放在服务端目录 |
+| `lc-structures-web.jar` | 结构管理模块；生成插件另行下载 |
+| `LcMultiverseWeb.jar`、`LcPlayerTitleWeb.jar` | 可选独立插件 |
+| `module-market.json` | 模块版本、依赖与下载信息 |
+| `SHA256SUMS.txt` | 下载文件校验值 |
+
+安装步骤见[安装与升级](INSTALL.md)，模块选择见[模块使用](MODULES.md)。
+
+## v0.2.0 历史记录
 
 - QQ 群管理新增 `cx <@QQ或玩家名>` 查询，以及禁言、封禁、踢出、解除禁言和解封指令。支持时长与理由，由服务器最终校验机器人管理员、真实群管理员或游戏服管理员权限；验证和账号恢复仍使用原绑定群。
 - 处罚、举报提交及举报结案可通知管理组。通知保留至确认送达，机器人离线后可继续读取；通知重试不会重新执行游戏处罚。只有禁言与解除禁言参与群禁言同步，封禁、踢出和警告只发送通知。
@@ -47,21 +70,3 @@
 QQ 官方机器人的用户与群身份不在不同 appid 之间互通，不能将另一机器人收到的 openid 直接用于已有绑定。群禁言同步需要原 appid 对应的平台路由、有效绑定、真实群成员信息及机器人权限；主动通知还需群内允许机器人发言。身份无法匹配、接口不支持或权限不足时，应显示未同步或失败，不能当作成功。
 
 地形仍需在 Java 命令的 `-jar` 前添加 `-javaagent:LC-Terrain-Agent.jar`。更新启动补丁后需完整重启。
-
-## 附件
-
-| 文件 | 用途 |
-|---|---|
-| `LunarCore-0.2.0.jar` | 核心，放入 `plugins/` |
-| `lc-*.jar` | 附加模块，放入 `plugins/LunarCore/modules/` |
-| `lc-webui-effects.jar` | 选装液态玻璃和全动效 |
-| `LunarCore-modules-0.2.0.zip` | 官方附加模块及结构美化管理模块 |
-| `LunarCore-0.2.0-source.zip` | 源码与构建文件 |
-| `LunarCore-0.2.0.zip` | 核心、模块、源码与安装说明 |
-| `LC-Terrain-Agent.jar` | 地形启动补丁，放在服务端目录 |
-| `lc-structures-web.jar` | 结构管理模块；生成插件另行下载 |
-| `LcMultiverseWeb.jar`、`LcPlayerTitleWeb.jar` | 可选独立插件 |
-| `module-market.json` | 模块版本、依赖与下载信息 |
-| `SHA256SUMS.txt` | 下载文件校验值 |
-
-安装步骤见[安装与升级](INSTALL.md)，模块选择见[模块使用](MODULES.md)。

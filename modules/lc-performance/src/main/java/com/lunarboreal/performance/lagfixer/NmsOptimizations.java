@@ -18,7 +18,7 @@ import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.scheduler.BukkitTask;
 import java.util.*;
 
-/** GPL-3.0-only: source port of LagFixer build151 v26_2 AI/vehicle algorithms to Paper 26.3.
+/** GPL-3.0-only: source port of LagFixer build151 v26_2 AI/vehicle algorithms to Paper 26.4.
  * Work is limited to loaded chunks. Chunk#getEntities allocates one chunk snapshot; oversized
  * snapshots are conservatively skipped, never partially retained or processed in an event handler.
  */

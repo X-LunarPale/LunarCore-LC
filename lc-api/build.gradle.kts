@@ -16,7 +16,7 @@ publishing {
             from(components["java"])
             pom {
                 name.set("LunarCore API")
-                description.set("琉月·冰澜 LunarCore 扩展开发 API（模块 / 外部插件 / Web 面板）")
+                description.set("LunarCore 琉月 扩展开发 API（模块 / 外部插件 / Web 面板）")
             }
         }
     }

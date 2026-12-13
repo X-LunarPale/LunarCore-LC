@@ -16,7 +16,7 @@ LightningGrim 新增 `WallHit` 与 `EntityPierce` 检测，缺失的同名处罚
 
 ## 配置与数据
 
-`src/main/resources/presets/paper-26.3.yml` 提供高版本生存服配置。模拟移动从全部处罚分组排除，关闭其回弹，并设置默认组 `grim.exempt.simulation=true`。数据包顺序、碰撞箱和一般移动等版本敏感项只记录及告警；击退、攻击距离和异常数据包在短时间累计较多违规后仍使用 LC 临时封禁，原因直接显示检测项。该配置降低了检测敏感度，不能保证完全消除误判。
+`src/main/resources/presets/paper-26.4.yml` 提供高版本生存服配置。模拟移动从全部处罚分组排除，关闭其回弹，并设置默认组 `grim.exempt.simulation=true`。数据包顺序、碰撞箱和一般移动等版本敏感项只记录及告警；击退、攻击距离和异常数据包在短时间累计较多违规后仍使用 LC 临时封禁，原因直接显示检测项。该配置降低了检测敏感度，不能保证完全消除误判。
 
 预设中的 `config` 合并到 GrimAC `config.yml`，`punishments` 合并到 `punishments.yml` 的 `Punishments` 下。自定义分组也应在 `checks` 末尾加入 `!Simulation`。应用后重载 GrimAC。
 

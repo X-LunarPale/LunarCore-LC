@@ -57,7 +57,7 @@ val generateMarketCatalog by tasks.registering {
         }
         val output = marketResources.get().file("module-market.json").asFile
         output.parentFile.mkdirs()
-        output.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(mapOf("version" to project.version.toString(), "modules" to result))))
+        output.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(mapOf("version" to project.version.toString(), "minecraft" to "26.4", "modules" to result))))
     }
 }
 sourceSets.main { resources.srcDir(marketResources) }

@@ -1,4 +1,5 @@
 <script setup>
+import RelatedPanels from '../components/RelatedPanels.vue'
 import { defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
@@ -136,7 +137,8 @@ watch(tab, value => { if (value === 'history' && !hist.loaded && !hist.loading) 
 
 <template>
   <div class="page players-page">
-    <header class="page-header"><h1 class="page-title">{{ t('玩家管理') }}</h1></header>
+    <header class="page-header"><h1 class="page-title"><Icon name="users" />{{ t('玩家管理') }}</h1></header>
+    <RelatedPanels :namespaces="['permissions', 'economy', 'land', 'report', 'ban']" />
     <div class="player-list">
       <el-tabs v-model="tab">
         <el-tab-pane :label="t('在线玩家')" name="online" :class="{ 'lc-pane-in': tab === 'online' }">

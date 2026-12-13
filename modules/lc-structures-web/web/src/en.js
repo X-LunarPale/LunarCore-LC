@@ -1,4 +1,11 @@
 export default {
+  '全部结构': 'All structures',
+  '已修改': 'Edited',
+  '此范围内没有待保存的更改。': 'There are no unsaved changes in this scope.',
+  '查看全部': 'Show all',
+  '生成方式': 'Generation',
+  '本次设置': 'Selection',
+  '仅影响新建世界和新生成的区块。保存后重启生效。': 'Changes apply after a restart and only affect new worlds and newly generated chunks.',
   '结构美化': 'Structure upgrades',
   '矿井': 'Mineshafts',
   '地牢': 'Dungeons',

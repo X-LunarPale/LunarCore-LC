@@ -83,7 +83,7 @@ export default {
   '获取验证码。游戏账号需先在“个人设置”中与 Web 账号绑定。': 'in game to get a code. Link your game account to a Web account in Profile first.',
   '登 录': 'Sign In',
   '管理员登录帮助': 'Administrator Sign-In Help',
-  '首次启动的管理员密码请查看服务器控制台。忘记密码时，可在控制台执行': 'Find the initial administrator password in the server console. To reset a forgotten password, run',
+  '按控制台提示查看初始密码。忘记密码时，可在控制台执行': 'Follow the server console instructions to find the initial password. To reset a forgotten password, run',
   '重置。': 'in the console.',
   '请输入用户名和密码': 'Enter your username and password',
   '请输入游戏内获取的验证码': 'Enter the verification code from the game',

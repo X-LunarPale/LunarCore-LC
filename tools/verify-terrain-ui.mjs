@@ -32,7 +32,7 @@ function world(name, options = config, seed = '123456789') {
 function fixture() {
   return {
     snapshot: {
-      supported: true, gameVersion: '26.3',
+      supported: true, gameVersion: '26.4',
       upstream: { name: 'Tectonic', version: '3.0.29', license: 'MIT' },
       defaults: { ...config }, presets: structuredClone(presets),
       worlds: [world('mountain', presets[2].config)], busy: false, error: ''
@@ -197,7 +197,7 @@ try {
 
   const unsupportedState = fixture()
   unsupportedState.snapshot.supported = false
-  unsupportedState.snapshot.error = '原生地形生成器需要 Paper 26.3 build 202'
+  unsupportedState.snapshot.error = '原生地形生成器需要 Paper 26.4 build 64'
   const unsupported = await open(unsupportedState)
   assert.equal(await unsupported.page.getByRole('button', { name: '创建世界', exact: true }).isDisabled(), true)
   await unsupported.page.getByText(unsupportedState.snapshot.error, { exact: true }).waitFor()

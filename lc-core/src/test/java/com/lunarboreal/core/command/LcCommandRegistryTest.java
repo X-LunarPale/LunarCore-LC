@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LcCommandRegistryTest {
-    /** Models Paper 26.3 KeySet.iterator(): values transformed with Command::getName. */
+    /** Models Paper 26.4 KeySet.iterator(): values transformed with Command::getName. */
     private static final class ForwardingMap extends LinkedHashMap<String, Command> {
         @Override public Set<String> keySet() {
             return new AbstractSet<>() {

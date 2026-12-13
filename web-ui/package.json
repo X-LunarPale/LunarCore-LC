@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "琉月·冰澜 LunarCore Web 管理面板",
+  "description": "LunarCore 琉月 Web 管理面板",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

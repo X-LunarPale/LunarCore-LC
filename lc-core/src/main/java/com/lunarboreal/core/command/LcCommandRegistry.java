@@ -229,7 +229,7 @@ public final class LcCommandRegistry implements CommandRegistry {
     }
 
     /**
-     * Paper 26.3's forwarding map keySet iterator returns Command#getName(), so aliases and
+     * Paper 26.4's forwarding map keySet iterator returns Command#getName(), so aliases and
      * namespaced labels are lost. entrySet exposes the actual Brigadier root-node labels.
      * Snapshot before mutating: the entry stream is backed by the dispatcher itself.
      */
@@ -247,7 +247,11 @@ public final class LcCommandRegistry implements CommandRegistry {
         }
         // Use put, not putIfAbsent: Paper's forwarding map inherits HashMap fast paths
         // that do not operate on the Brigadier dispatcher. Preserve later registrations.
-        for (Map.Entry<String, Command> entry : displaced.entrySet()) {
+        // Vanilla tp redirects to teleport. Paper 26.4 resolves redirects at insertion
+        // time, so restore teleport before either spelling of its short alias.
+        var restore = new ArrayList<>(displaced.entrySet());
+        restore.sort(java.util.Comparator.comparing(e -> e.getKey().equals("tp") || e.getKey().equals("minecraft:tp")));
+        for (Map.Entry<String, Command> entry : restore) {
             Command previous = entry.getValue();
             if (previous instanceof Wrapper old && (!old.active || !old.ownerEnabled.getAsBoolean())) continue;
             if (!known.containsKey(entry.getKey())) known.put(entry.getKey(), previous);
@@ -333,7 +337,9 @@ public final class LcCommandRegistry implements CommandRegistry {
         try {
             CommandMap map = commandMap();
             Map<String, Command> known = knownCommands(map);
-            restoreMappings(known, r.wrapper, r.displaced);
+            // Paper 26.4 dismantles the command tree during shutdown. Reattaching a
+            // vanilla redirect (e.g. tp -> teleport) then targets an absent subtree.
+            restoreMappings(known, r.wrapper, Bukkit.isStopping() ? Map.of() : r.displaced);
             r.wrapper.unregister(map);
         } catch (RuntimeException e) {
             plugin.getLogger().log(Level.WARNING, "注销命令 /" + r.command.name() + " 失败", e);

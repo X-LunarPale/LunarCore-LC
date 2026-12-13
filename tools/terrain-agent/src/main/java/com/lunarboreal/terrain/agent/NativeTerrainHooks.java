@@ -141,12 +141,8 @@ public final class NativeTerrainHooks {
 
     public static void inheritBiomeManager(Object region) {
         Object level = invoke(method(region.getClass(), "getLevel"), region);
-        Object source = invoke(method(level.getClass(), "getBiomeManager"), level);
-        Function<Object, Object> resolver = BIOME_MANAGERS.get(source);
-        if (resolver != null) {
-            Object target = invoke(method(region.getClass(), "getBiomeManager"), region);
-            BIOME_MANAGERS.put(target, resolver);
-        }
+        Function<Object, Object> resolver = BIOME_MANAGERS.get(level);
+        if (resolver != null) BIOME_MANAGERS.put(region, resolver);
     }
 
     public static Object enterGenerator(Object generator) {

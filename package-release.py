@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("alpha_packaging", ROOT / "package-alpha.py")
 legacy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(legacy)
-legacy.SOURCE_TREES += ("module-market", ".github")
+legacy.SOURCE_TREES += ("module-market", ".github", "third-party/flashbackserver")
 legacy.ROOT_FILES += ("package-release.py", "README.en.md", "DEVELOPMENT.en.md", "CONTRIBUTING.md", "CONTRIBUTING.en.md")
 
 
@@ -145,7 +145,7 @@ def main():
                 legacy.add_file(archive, path, f"docs/{language}/{path.name}")
         legacy.add_bytes(archive, "INSTALL.txt", (
             f"LunarCore 琉月 v{version}\n"
-            "Java 25 / Paper 26.3\n"
+            "Java 25 / Paper 26.4\n"
             "核心 JAR 放入 plugins/。附加模块按需放入 plugins/LunarCore/modules/。\n"
             "结构美化：另行下载 LunarCoreStructures.jar 放入 plugins/；lc-structures-web.jar 放入 LunarCore/modules/。\n"
             "地形模块另需启动参数 -javaagent:LC-Terrain-Agent.jar，见 terrain-setup/。\n"

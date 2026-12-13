@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SurvivalPresetTest {
     private YamlConfiguration preset() {
-        var resource = getClass().getResourceAsStream("/presets/paper-26.3.yml");
+        var resource = getClass().getResourceAsStream("/presets/paper-26.4.yml");
         assertNotNull(resource);
         return YamlConfiguration.loadConfiguration(new InputStreamReader(resource, StandardCharsets.UTF_8));
     }

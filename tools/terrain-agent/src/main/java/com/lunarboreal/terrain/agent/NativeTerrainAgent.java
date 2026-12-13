@@ -33,7 +33,9 @@ public final class NativeTerrainAgent {
     private static final String MONUMENT = PREFIX + "world/level/levelgen/structure/structures/OceanMonumentPieces$MonumentBuilding";
     private static final String CHUNK = PREFIX + "world/level/chunk/storage/SerializableChunkData";
     private static final String BIOME = PREFIX + "world/level/biome/Biome";
-    private static final String BIOME_MANAGER = PREFIX + "world/level/biome/BiomeManager";
+    private static final String LEVEL = PREFIX + "world/level/Level";
+    private static final String LEVEL_READER = PREFIX + "world/level/LevelReader";
+    private static final String SERVER_LEVEL = PREFIX + "server/level/ServerLevel";
     private static final String REGION = PREFIX + "server/level/WorldGenRegion";
     private static final String PLAYER = PREFIX + "server/level/ServerPlayer";
     private static final String IO_WORKER = PREFIX + "world/level/chunk/storage/IOWorker";
@@ -47,7 +49,9 @@ public final class NativeTerrainAgent {
             Map.entry(MONUMENT, Set.of("bounds")),
             Map.entry(CHUNK, Set.of("read", "parse", "copyOf", "write")),
             Map.entry(BIOME, Set.of("temperature")),
-            Map.entry(BIOME_MANAGER, Set.of("getBiome", "getNoiseBiomeAtPosition", "getNoiseBiomeAtQuart")),
+            Map.entry(LEVEL, Set.of("getBiome")),
+            Map.entry(LEVEL_READER, Set.of("getBiome")),
+            Map.entry(SERVER_LEVEL, Set.of("getUncachedBiome")),
             Map.entry(REGION, Set.of("biomeManager")),
             Map.entry(PLAYER, Set.of("spawnInfo")),
             Map.entry(IO_WORKER, Set.of("oldChunk")),
@@ -217,10 +221,9 @@ public final class NativeTerrainAgent {
                             loadThis();
                             invokeStatic(HOOK_TYPE, new Method("inheritBiomeManager", "(Ljava/lang/Object;)V"));
                             hooks.add("biomeManager");
-                        } else if (opcode == ARETURN && name.equals(BIOME_MANAGER)
-                                && (methodName.equals("getBiome") || methodName.equals("getNoiseBiomeAtPosition")
-                                    || methodName.equals("getNoiseBiomeAtQuart"))
-                                && Type.getReturnType(descriptor).getSort() == Type.OBJECT) {
+                        } else if (opcode == ARETURN && descriptor.equals("(III)Lnet/minecraft/core/Holder;")
+                                && ((name.equals(LEVEL) || name.equals(LEVEL_READER)) && methodName.equals("getBiome")
+                                    || name.equals(SERVER_LEVEL) && methodName.equals("getUncachedBiome"))) {
                             loadThis();
                             swap();
                             invokeStatic(HOOK_TYPE, new Method("resolveBiome",

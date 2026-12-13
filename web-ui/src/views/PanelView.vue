@@ -147,7 +147,7 @@ async function refreshMenu() {
             <TableSection v-if="warpPreview" :section="warpPreview" :namespace="panel.namespace" :active="activeGroup === 'overview'" preview class="panel-section overview-list" />
           </template>
           <component :is="rtpSchedule" v-if="teleport && group.id === 'settings'" :active="group.id === activeGroup" />
-          <section v-for="(section, index) in group.sections" :key="sectionKey(section, index)" :style="spanStyle(section)" class="panel-section">
+          <section v-for="(section, index) in group.sections" :key="sectionKey(section, index)" :style="spanStyle(section)" class="panel-section" :class="`panel-${section.type}`">
             <TableSection v-if="section.type === 'table'" :section="section" :namespace="panel.namespace" :active="group.id === activeGroup" :stacked="creator || report" :hide-title="creator || report" />
             <FormSection v-else-if="section.type === 'form'" :section="section" :namespace="panel.namespace" :active="group.id === activeGroup" :hide-title="creator" />
             <template v-else-if="section.type === 'iframe'">
@@ -175,6 +175,10 @@ async function refreshMenu() {
 .panel-sections { display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:24px 8px; }
 .panel-metrics-spaced { margin-bottom:20px; }
 .panel-section { min-width:0; }
+.panel-form,.panel-text,.panel-table { padding:clamp(14px,2vw,24px); background:var(--lc-surface); border:1px solid var(--lc-line); border-radius:var(--lc-radius-shell); }
+.panel-table :deep(.el-table) { border-inline:0; border-radius:0; }
+.panel-iframe { grid-column:1/-1; }
+.panel-iframe .frame { display:block; border:0; border-radius:var(--lc-radius-shell); }
 #module-content-overview :deep(.stat-label) { white-space:normal; overflow-wrap:anywhere; }
 .overview-list { grid-column:1 / -1; max-width:720px; }
 .section-title { margin:0 0 16px; font-size:15px; font-weight:600; }

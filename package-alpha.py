@@ -210,7 +210,7 @@ def main() -> None:
         for path in paths:
             add_file(archive, path, "LunarCore/" + path.relative_to(ROOT).as_posix())
         add_bytes(archive, "SOURCE-SHA256.json", (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-    instructions = f"""LunarCore {release} / Java 25 / Paper 26.3 build 202
+    instructions = f"""LunarCore {release} / Java 25 / Paper 26.4 build 64
 本轮版本重新从 alpha1 编号，后续仅使用 alphaN；重编号前本地旧交付不作为当前版本。
 先备份并停服，替换 plugins 中的 LunarCore JAR；不要留下多个版本，也不要热覆盖。
 QQAuth 默认不自动启动；配置群组和桥接后停服设 modules.qqauth-autostart: true，且从 modules.disabled 移除 qqauth。

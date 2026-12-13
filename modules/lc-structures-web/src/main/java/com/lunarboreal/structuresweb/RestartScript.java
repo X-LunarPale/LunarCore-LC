@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
-/** Matches Paper 26.3's first-space-delimited script check; Paper invokes sh/cmd itself. */
+/** Matches Paper 26.4's first-space-delimited script check; Paper invokes sh/cmd itself. */
 final class RestartScript {
     private RestartScript() {}
 

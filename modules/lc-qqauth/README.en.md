@@ -24,7 +24,7 @@ distinguish a stopped server from network failure. No new Minecraft plugin or po
 required. Apply Java changes by restarting the game server; reloading QQAuth also works
 but disconnects all players. Reload the existing AstrBot bridge separately.
 
-Install `lc-qqauth.jar` in `plugins/LunarCore/modules/`. Requires Java 25, Paper 26.3 and the matching LunarCore version. Accounts and QQ bindings use the LunarCore database.
+Install `lc-qqauth.jar` in `plugins/LunarCore/modules/`. Requires Java 25, Paper 26.4 and the matching LunarCore version. Accounts and QQ bindings use the LunarCore database.
 
 Do not enable AuthMe or the standalone QQAuth plugin alongside this module. Existing QQ bindings can be imported; passwords are not imported.
 

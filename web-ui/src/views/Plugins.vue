@@ -8,6 +8,7 @@ import { requireSuccess } from '../utils/panel'
 const items = ref([])
 const loading = ref(false)
 const q = ref('')
+const state = ref('all')
 const loaded = ref(false)
 const error = ref('')
 
@@ -29,7 +30,8 @@ async function load() {
 
 const shown = computed(() => {
   const s = q.value.trim().toLowerCase()
-  return s ? items.value.filter((p) => [p.name, p.description, (p.authors || []).join(',')].some((x) => String(x || '').toLowerCase().includes(s))) : items.value
+  const candidates = items.value.filter(p => state.value === 'all' || !!p.enabled === (state.value === 'enabled'))
+  return s ? candidates.filter((p) => [p.name, p.description, (p.authors || []).join(',')].some((x) => String(x || '').toLowerCase().includes(s))) : candidates
 })
 function safeWebsite(value) {
   try {
@@ -46,9 +48,14 @@ useAutoRefresh(() => { if (!loading.value) return load() }, { immediate: true })
 <template>
   <div class="page plugins-page">
     <header class="page-header">
-      <h1 class="page-title">{{ t('插件目录') }}</h1>
+      <h1 class="page-title"><Icon name="puzzle" />{{ t('插件目录') }}</h1>
       <div class="toolbar">
         <el-input v-model="q" :placeholder="t('搜索插件')" :aria-label="t('搜索插件')" clearable><template #prefix><Icon name="search" :size="14" /></template></el-input>
+        <el-select v-model="state" :aria-label="t('状态')">
+          <el-option :label="t('全部状态')" value="all" />
+          <el-option :label="t('已启用')" value="enabled" />
+          <el-option :label="t('未启用')" value="disabled" />
+        </el-select>
         <el-button :loading="loading" :title="t('刷新')" :aria-label="t('刷新')" @click="load"><Icon name="refresh-cw" :size="15" /></el-button>
       </div>
     </header>
@@ -83,9 +90,10 @@ useAutoRefresh(() => { if (!loading.value) return load() }, { immediate: true })
 <style scoped>
 .plugins-page, .plugin-list { min-width: 0; }
 .toolbar { margin: 0; }
+.toolbar .el-select { width:148px; }
 .toolbar .el-input { width: 230px; min-width: 0; }
 .el-alert { margin-bottom: 16px; }
-.plugin-list { border-top: 1px solid var(--lc-line); }
+.plugin-list :deep(.el-table__row) { height:54px; }
 .plugin-state { display: inline-flex; align-items: center; gap: 6px; color: var(--lc-text-soft); }
 .plugin-state::before { content: ""; flex: 0 0 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .plugin-state.enabled::before { color: var(--el-color-success); }
@@ -94,5 +102,5 @@ useAutoRefresh(() => { if (!loading.value) return load() }, { immediate: true })
 .expand b { font-weight: 500; color: var(--lc-text-soft); margin-inline-end: 6px; }
 .plugin-description { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
 .plugin-list :deep(.cell) { overflow-wrap: anywhere; }
-@media (max-width: 700px) { .toolbar { width: 100%; flex-wrap: nowrap; } .toolbar .el-input { flex: 1; width: auto; } }
+@media (max-width: 700px) { .toolbar { width: 100%; } .toolbar .el-input { width:100%; } .toolbar .el-select { flex:1; min-width:0; } }
 </style>

@@ -73,7 +73,7 @@ public final class WorldModule extends LcModule implements Listener {
         Path save;
         try { save = WorldOptions.loadedSaveRoot(Bukkit.getWorldContainer().toPath(),w.getName(),folder,"minecraft",dimension); }
         catch (IllegalArgumentException defaultMismatch) {
-            // WorldCreator registers a named dimension within the primary save in 26.3.
+            // WorldCreator registers a named dimension within the primary save in 26.4.
             save = WorldOptions.loadedSaveRoot(Bukkit.getWorldContainer().toPath(),w.getName(),folder,
                     w.getKey().getNamespace(),w.getKey().getKey());
         }

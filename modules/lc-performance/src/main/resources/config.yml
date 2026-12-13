@@ -142,7 +142,7 @@ embedded:
       max-per-player: 128
       include-players: false
   mob-ai:
-    enabled: false # Paper26.3 NMS适配，先验证寻路/繁殖及关闭恢复
+    enabled: false # Paper26.4 NMS适配，先验证寻路/繁殖及关闭恢复
     worlds: ['*']
     scan:
       entities-per-tick: 128

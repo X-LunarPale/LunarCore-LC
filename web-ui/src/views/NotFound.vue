@@ -5,7 +5,7 @@ import { t } from '../i18n'
 <template>
   <div class="page missing-page">
     <section class="missing-content">
-      <h1 class="page-title">{{ t('页面不可用') }}</h1>
+      <h1 class="page-title"><Icon name="circle-alert" />{{ t('页面不可用') }}</h1>
       <p>{{ t('该页面不存在，或对应模块已被禁用。') }}</p>
       <router-link class="return-home" to="/">{{ t('返回首页') }}<Icon name="chevron-right" :size="14" /></router-link>
     </section>

@@ -154,6 +154,7 @@ defineExpose({ reload: load })
       </li>
     </ul>
     <div v-if="!s.items.length && !s.error" class="table-empty" v-loading="s.loading">
+      <Icon v-if="s.loaded" :name="s.query ? 'search' : 'inbox'" :size="20" />
       <span v-if="s.loaded">{{ s.query ? t('没有匹配的记录') : t('暂无记录') }}</span>
     </div>
     <el-pagination v-if="!preview && !s.error && s.total > 0" class="pager" :disabled="s.loading || runner?.busy" :pager-count="5" layout="total, sizes, prev, pager, next" :total="s.total" v-model:current-page="s.page"
@@ -177,7 +178,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .table-section :deep(.el-table) { --el-table-border-color:var(--el-border-color-light); --el-table-header-bg-color:var(--el-fill-color-light); --el-table-header-text-color:var(--el-text-color-regular); --el-table-row-hover-bg-color:var(--el-fill-color-light); font-size:13px; border-radius:0; border-top:1px solid var(--el-border-color-light); }
 .table-section :deep(.el-table th.el-table__cell) { font-weight: 550; padding: 7px 0; }
 .table-section :deep(.el-table td.el-table__cell) { padding: 7px 0; }
-.table-empty { display: flex; align-items: center; min-height: 42px; padding: 9px 0; border-block: 1px solid var(--lc-line); color: var(--lc-text-soft); font-size: 13px; }
+.table-empty { display: flex; align-items:center; justify-content:center; gap:10px; min-height:104px; padding: 9px 0; border-block: 1px solid var(--lc-line); color: var(--lc-text-soft); font-size: 13px; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .row-actions :deep(.el-button) { margin: 0; flex: 0 0 auto; height: 25px; padding: 0 8px; }
 .row-actions :deep(.el-button > span) { display:inline-flex; align-items:center; gap:5px; }

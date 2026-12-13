@@ -60,7 +60,7 @@ public final class StructuresWebModule extends LcModule implements Listener {
                                     audit("system", "restart.cancelled", "restart-script unavailable");
                                     return;
                                 }
-                                Bukkit.spigot().restart();
+                                Bukkit.restart();
                             } finally { restartQueued.set(false); }
                         }, 40);
                     } catch (RuntimeException error) {
@@ -77,7 +77,14 @@ public final class StructuresWebModule extends LcModule implements Listener {
     }
 
     private static boolean canRestart() {
-        return RestartScript.available(Bukkit.spigot().getConfig().getString("settings.restart-script", "./start.sh"));
+        // Paper 26.4 reads the live watchdog settings, including any custom config directory.
+        try {
+            Class<?> global = Class.forName("io.papermc.paper.configuration.GlobalConfiguration");
+            Object watchdog = global.getField("watchdog").get(global.getMethod("get").invoke(null));
+            return RestartScript.available((String) watchdog.getClass().getField("restartScript").get(watchdog));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
     }
 
     private Map<String, Object> status() {

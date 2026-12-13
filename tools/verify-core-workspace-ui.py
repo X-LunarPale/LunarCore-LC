@@ -61,7 +61,7 @@ def respond(route):
             "time": 1794700000000, "uptime": 4523000, "tps": [19.97, 19.92, 19.86],
             "mspt": 18.3, "online": 12, "maxPlayers": 50, "memoryUsed": 2_400_000_000,
             "memoryMax": 8_000_000_000, "cpuProcess": 23.6, "cpuSystem": 31.8, "cores": 8,
-            "serverVersion": "Paper 26.3 build 238", "coreVersion": "0.0.9-pre.1",
+            "serverVersion": "Paper 26.4 build 64", "coreVersion": "0.0.9-pre.1",
             "javaVersion": "25.0.1", "os": "Linux", "worldCount": 3, "chunks": 623,
             "entities": 1842, "plugins": 12, "modules": 16,
             "worlds": [

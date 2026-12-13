@@ -61,7 +61,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Paper 26.3 adapter. Each world keeps its own native generation graph.
+ * Paper 26.4 adapter. Each world keeps its own native generation graph.
  * No vanilla registry entry or primary-world generation setting is replaced.
  */
 public final class NativeTectonicBridge implements Listener {
@@ -89,9 +89,9 @@ public final class NativeTectonicBridge implements Listener {
     public void initialize(Collection<TerrainHeight> heights) throws Exception {
         requireMainThread();
         var build = ServerBuildInfo.buildInfo();
-        if (!build.minecraftVersionId().equals("26.3")
+        if (!build.minecraftVersionId().equals("26.4")
                 || !build.brandId().equals(ServerBuildInfo.BRAND_PAPER_ID)) {
-            throw new IllegalStateException("Native Tectonic requires Paper 26.3");
+            throw new IllegalStateException("Native Tectonic requires Paper 26.4");
         }
         requireNativeLayout();
         TerrainBlendingHooks.install();
@@ -165,7 +165,7 @@ public final class NativeTectonicBridge implements Listener {
             ChunkGenerator.class.getDeclaredField("generationSettingsGetter");
             ChunkGenerator.class.getDeclaredField("featuresPerStep");
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Paper 26.3 native terrain API is incompatible", e);
+            throw new IllegalStateException("Paper 26.4 native terrain API is incompatible", e);
         }
     }
 
@@ -251,7 +251,8 @@ public final class NativeTectonicBridge implements Listener {
         var prototype = new NoiseBasedChunkGenerator(NativeTectonicClimate.biomeSource(registries, options),
                 Holder.direct(nativeSettings));
         NativeTectonicFeatures.Prepared prepared = NativeTectonicFeatures.prepare(prototype,
-                RandomState.create(registries.lookupOrThrow(Registries.NOISE), seed, nativeSettings),
+                RandomState.createForGenerator(registries.lookupOrThrow(Registries.NOISE), seed, prototype,
+                        net.minecraft.world.level.LevelHeightAccessor.create(options.heightRange().minY(), options.heightRange().height())),
                 registries, options);
 
         if (existing) {

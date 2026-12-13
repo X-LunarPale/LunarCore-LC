@@ -1,6 +1,6 @@
 # 称号模块（titles）
 
-Java 25 / Paper 26.3；使用 LunarCore 标准模块加载，无跨模块类引用。默认提供 pioneer、supporter 两个定义，玩家初始不拥有任何称号。
+Java 25 / Paper 26.4；使用 LunarCore 标准模块加载，无跨模块类引用。默认提供 pioneer、supporter 两个定义，玩家初始不拥有任何称号。
 
 配置 `titles` 为列表，每项包含 `id`（1–48 位小写字母、数字、下划线、连字符）、`display`（最多 256 字符单行）、`permission`（额外佩戴权限，空为无需权限）。列表避免默认 map 补全导致删除定义后被恢复。用 `/lc reload titles` 重载；删除定义保留历史持有关系但停止显示，重新添加同 ID 可恢复。
 

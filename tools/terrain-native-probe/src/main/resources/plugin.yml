@@ -1,7 +1,7 @@
 name: TerrainNativeProbe
 version: '1'
 main: com.lunarboreal.terrainprobe.TerrainNativeProbe
-api-version: '26.3'
+api-version: '26.4'
 depend: [LunarCore]
 commands:
   terrainprobe:

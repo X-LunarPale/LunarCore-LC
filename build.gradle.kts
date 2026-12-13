@@ -7,8 +7,8 @@ plugins {
 
 val lcVersion: String by project
 
-// 固定 Paper 26.3 构建；运行时库由 plugin.yml libraries 从 Maven Central 加载
-extra["paperApi"] = "io.papermc.paper:paper-api:26.3.build.202-stable"
+// 固定 Paper 26.4 构建；运行时库由 plugin.yml libraries 从 Maven Central 加载
+extra["paperApi"] = "io.papermc.paper:paper-api:26.4.build.64-alpha"
 extra["vaultApi"] = "com.github.MilkBowl:VaultAPI:1.7.1"
 extra["javalin"] = "io.javalin:javalin:6.7.0"
 extra["hikari"] = "com.zaxxer:HikariCP:7.1.0"
@@ -22,8 +22,8 @@ extra["bcrypt"] = "at.favre.lib:bcrypt:0.10.2"
 val localPaperHome = providers.gradleProperty("lc.paperServerHome").orNull
 if (localPaperHome != null) {
     val home = file(localPaperHome)
-    val nativeJar = home.resolve("versions/26.3/paper-26.3.jar")
-    require(nativeJar.isFile) { "Expected bootstrapped Paper 26.3 at $nativeJar" }
+    val nativeJar = home.resolve("versions/26.4/paper-26.4.jar")
+    require(nativeJar.isFile) { "Expected bootstrapped Paper 26.4 at $nativeJar" }
     val hash = MessageDigest.getInstance("SHA-256").digest(nativeJar.readBytes())
         .joinToString("") { "%02x".format(it) }
     val entries = home.listFiles().orEmpty().filter { it.isFile && it.extension == "jar" }.firstNotNullOfOrNull { jar ->
@@ -96,7 +96,15 @@ subprojects {
     }
 
     dependencies {
-        if (localPaperHome == null || project.name != "lc-terrain") {
+        if (localPaperHome != null) {
+            val native = rootProject.extra["lcLocalNativeClasspath"] as FileCollection
+            val localApi = if (project.name in setOf("lc-terrain", "terrain-agent", "lc-performance"))
+                native else native.filter { it.name != "paper-26.4.jar" }
+            "compileOnly"(localApi)
+            "testImplementation"(localApi)
+            "compileOnly"("org.jetbrains:annotations:26.0.2")
+            "testImplementation"("org.jetbrains:annotations:26.0.2")
+        } else {
             "compileOnly"(rootProject.extra["paperApi"] as String)
             "testImplementation"(rootProject.extra["paperApi"] as String)
         }

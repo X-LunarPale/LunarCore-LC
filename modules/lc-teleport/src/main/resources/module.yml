@@ -3,6 +3,6 @@ name: 传送系统
 version: '${version}'
 main: com.lunarboreal.teleport.TeleportModule
 description: tpa、home、warp、spawn、back、rtp 与管理传送（预热/冷却/费用/安全落点/领地检查）
-authors: [琉月·冰澜]
+authors: [琉月]
 depends: []
 softdepends: [economy, land]

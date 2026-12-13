@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-独立 LC 模块，安装到 `plugins/LunarCore/modules/lc-qqauth.jar`，不放在 `plugins/` 根目录。需要 Java 25、Paper 26.3 与同版本 LunarCore。账号、密码哈希和绑定使用 LunarCore 数据库。
+独立 LC 模块，安装到 `plugins/LunarCore/modules/lc-qqauth.jar`，不放在 `plugins/` 根目录。需要 Java 25、Paper 26.4 与同版本 LunarCore。账号、密码哈希和绑定使用 LunarCore 数据库。
 
 **不迁移任何密码库。不要与 AuthMe 或原独立 QQAuth 插件同时启用。** 玩家首次使用新账号库时重新注册；已有 QQ 绑定可单独导入。此实现覆盖下表中的认证流程，不宣称与 AuthMe 全功能等价。
 
@@ -127,7 +127,7 @@ QQ 验证码按用途隔离，默认 6 位，TTL 绑定/解绑 600 秒、恢复 
 | `/恢复 <8位验证码>` | 在原绑定群提交游戏连接页面提供的验证码；核对群、QQ、当前绑定关系，成功后消耗验证码，玩家还须重新连接并用密码登录 |
 | `/查询` | 在所有群返回在线人数/上限、TPS、MSPT、运行时长和服务端版本，不列出已加载世界 |
 
-账号状态和服务器查询使用 Markdown 与状态符号，服务器抬头默认显示 **LunaAzure · 琉月·冰澜**，可通过 `messages.group.server-name` 修改。正常账号仅显示在线/登录状态，不重复列出“未封禁”“未冻结”；同时存在的冻结、封禁和管理员锁定会一并显示。玩家名和处罚原因会按 Markdown 文本转义。
+账号状态和服务器查询使用 Markdown 与状态符号，服务器抬头默认显示 **LunarCore 琉月**，可通过 `messages.group.server-name` 修改。正常账号仅显示在线/登录状态，不重复列出“未封禁”“未冻结”；同时存在的冻结、封禁和管理员锁定会一并显示。玩家名和处罚原因会按 Markdown 文本转义。
 
 ## 0.2.0 群管理与举报通知
 

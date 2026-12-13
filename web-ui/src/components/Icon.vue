@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import {
   Activity, Apple, AppWindow, ArrowRight, Award, BadgeCheck, BookOpen, Bot, Box, Blocks, Brain,
-  CalendarCheck, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronRight,
+  CalendarCheck, Castle, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronRight,
   CircleAlert, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Coins, Compass, Crosshair, Download, Eraser, ExternalLink, FileCog,
   FilePenLine, FileText, Filter, FlaskConical, FolderDown, FolderUp, Gamepad2, Gavel, Gem, Globe,
   HardDrive, Hourglass, ImageUp, Inbox, Info, KeyRound, Landmark, Languages,
@@ -18,7 +18,7 @@ import {
 // Keep the supported panel icons explicit so the initial bundle does not include the full icon library.
 const icons = {
   Activity, Apple, AppWindow, ArrowRight, Award, BadgeCheck, BookOpen, Bot, Box, Blocks, Brain,
-  CalendarCheck, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronRight,
+  CalendarCheck, Castle, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronRight,
   CircleAlert, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Coins, Compass, Crosshair, Download, Eraser, ExternalLink, FileCog,
   FilePenLine, FileText, Filter, FlaskConical, FolderDown, FolderUp, Gamepad2, Gavel, Gem, Globe,
   HardDrive, Hourglass, ImageUp, Inbox, Info, KeyRound, Landmark, Languages,

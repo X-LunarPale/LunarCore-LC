@@ -52,7 +52,7 @@ async function mount(context, name) {
     useAuth: () => auth, useApp: () => appStore, onBeforeRouteLeave() {},
     ElMessage: message,
     ElMessageBox: messageBox,
-    PlayerCell: {}, MinecraftTextPreview: {}, CodeEditor: {}, TotpSettings: {}, ModuleMarket: {},
+    PlayerCell: {}, RelatedPanels: {}, MinecraftTextPreview: {}, CodeEditor: {}, TotpSettings: {}, ModuleMarket: {},
     useAutoRefresh(callback, options) { if (options.immediate) vue.onMounted(callback) },
     socket: { connected: true, onStatus: () => () => {}, subscribe: () => () => {} }
   }

@@ -77,7 +77,7 @@ final class TerrainCommands extends LcCommand {
         String actor = sender instanceof Player player ? player.getUniqueId().toString() : sender.getName();
         if (!searching.add(actor)) { module.msg(sender, "command.busy"); return; }
         var registries = level.registryAccess();
-        var settings = generator.generatorSettings().value();
+        var height = net.minecraft.world.level.LevelHeightAccessor.create(level.getMinY(), level.getHeight());
         long seed = level.getSeed();
         UUID worldId = world.getUID();
         String worldName = world.getName();
@@ -85,7 +85,7 @@ final class TerrainCommands extends LcCommand {
         if (locate) module.msg(sender, "command.searching", "target", target.id());
         module.runAsync(() -> {
             try {
-                var random = RandomState.create(registries.lookupOrThrow(Registries.NOISE), seed, settings);
+                var random = RandomState.createForGenerator(registries.lookupOrThrow(Registries.NOISE), seed, generator, height);
                 TerrainQuery query = locate ? TerrainQuery.locator(registries, random, options, target)
                         : TerrainQuery.debugger(registries, random, options);
                 if (locate) {

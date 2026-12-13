@@ -1,4 +1,4 @@
-"""Verify generated assets against measured 26.3 bitmap advance contract; not a client test."""
+"""Verify generated assets against measured 26.4 bitmap advance contract; not a client test."""
 from pathlib import Path
 import json
 import zipfile

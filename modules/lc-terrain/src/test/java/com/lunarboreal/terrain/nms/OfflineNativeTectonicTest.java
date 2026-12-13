@@ -152,7 +152,7 @@ class OfflineNativeTectonicTest {
         NoiseGeneratorSettings settings = NoiseGeneratorSettings.DIRECT_CODEC.parse(
                 lookup.createSerializationContext(JsonOps.INSTANCE), TectonicModel.noiseSettings(options)).getOrThrow();
         var generator = generator(settings);
-        var random = RandomState.create(noises, 123456789L, settings);
+        var random = RandomState.createForTesting(noises, 123456789L, settings);
         var height = LevelHeightAccessor.create(-64, options.height());
         int highest = -64;
         int highestX = 0;
@@ -160,7 +160,7 @@ class OfflineNativeTectonicTest {
         // Offline bootstrap has no block tags; WORLD_SURFACE_WG uses the native non-air predicate.
         for (int x = -3072; x <= 3072; x += 512) {
             for (int z = -3072; z <= 3072; z += 512) {
-                int value = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, random);
+                int value = generator.getFirstFreeHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, random);
                 assertTrue(value >= -64 && value <= options.height() - 64, "Native height must stay inside the dimension");
                 if (value > highest) {
                     highest = value;
@@ -172,10 +172,10 @@ class OfflineNativeTectonicTest {
         System.out.println("Offline native terrain: highest=" + highest + " x=" + highestX + " z=" + highestZ);
         assertTrue(highest > 321, "Pinned terrain seed must produce solid ground above Y=320");
         var column = generator.getBaseColumn(highestX, highestZ, height, random);
-        assertEquals(settings.defaultBlock(), column.getBlock(highest - 1),
+        assertSame(net.minecraft.world.level.levelgen.NoiseColumn.SOLID, column.getBlock(highest - 1),
                 "The sampled peak must contain the native terrain block, not fluid");
-        assertEquals(highest, generator.getBaseHeight(
-                highestX, highestZ, Heightmap.Types.WORLD_SURFACE_WG, height, RandomState.create(noises, 123456789L, settings)));
+        assertEquals(highest, generator.getFirstFreeHeight(
+                highestX, highestZ, Heightmap.Types.WORLD_SURFACE_WG, height, RandomState.createForTesting(noises, 123456789L, settings)));
     }
 
     @Test void customBoundsSurviveNativeCodecsAndMoveTheLavaFloor() throws Exception {
@@ -223,13 +223,13 @@ class OfflineNativeTectonicTest {
                 .getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
         var tectonic = generator(tectonicSettings);
         var overworld = generator(vanillaSettings);
-        var tectonicRandom = RandomState.create(noises, 123456789L, tectonicSettings);
-        var vanillaRandom = RandomState.create(noises, 123456789L, vanillaSettings);
+        var tectonicRandom = RandomState.createForTesting(noises, 123456789L, tectonicSettings);
+        var vanillaRandom = RandomState.createForTesting(noises, 123456789L, vanillaSettings);
         var height = LevelHeightAccessor.create(-64, 384);
         int x = 8384;
         int z = 6144;
-        int tectonicY = tectonic.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, tectonicRandom);
-        int vanillaY = overworld.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, vanillaRandom);
+        int tectonicY = tectonic.getFirstFreeHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, tectonicRandom);
+        int vanillaY = overworld.getFirstFreeHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, vanillaRandom);
         assertTrue(Math.abs(tectonicY - vanillaY) >= 8,
                 "Tectonic continental layout must differ from vanilla at the same seed");
     }
@@ -242,7 +242,7 @@ class OfflineNativeTectonicTest {
         NoiseBasedChunkGenerator selected = generator(settings);
         NoiseBasedChunkGenerator untouched = generator(settings);
         var originalGetter = untouched.generationSettingsGetter;
-        var random = RandomState.create(noises, 123456789L, settings);
+        var random = RandomState.createForTesting(noises, 123456789L, settings);
         var prepared = NativeTectonicFeatures.prepare(selected, random, lookup, options);
         NativeTectonicFeatures.install(selected, prepared);
 
@@ -316,7 +316,7 @@ class OfflineNativeTectonicTest {
         var ops = lookup.createSerializationContext(JsonOps.INSTANCE);
         NoiseGeneratorSettings settings = NoiseGeneratorSettings.DIRECT_CODEC.parse(
                 ops, TectonicModel.noiseSettings(options)).getOrThrow();
-        var random = RandomState.create(noises, 123456789L, settings);
+        var random = RandomState.createForTesting(noises, 123456789L, settings);
         Map<String, DensitySampler> samplers = new LinkedHashMap<>();
         targets.values().stream().flatMap(List::stream).map(Bound::key).distinct().forEach(key ->
                 samplers.put(key, random.getSampler(DensityFunction.CODEC.parse(
@@ -384,7 +384,7 @@ class OfflineNativeTectonicTest {
             boolean badlands = id.startsWith("badlands_");
             var fixtureOptions = badlands ? hotContinents : options;
             var fixtureSettings = badlands ? hotSettings : settings;
-            var random = RandomState.create(noises, 123456789L, fixtureSettings);
+            var random = RandomState.createForTesting(noises, 123456789L, fixtureSettings);
             var target = TerrainTargets.find(id);
             var query = TerrainQuery.locator(lookup, random, fixtureOptions, target);
             var found = query.locate(target, 0, 0, () -> false);
@@ -393,7 +393,7 @@ class OfflineNativeTectonicTest {
             assertTrue(Math.abs(position.z()) <= 25_600, id);
             assertEquals(0, position.x() % 64, id);
             assertEquals(0, position.z() % 64, id);
-            var reference = RandomState.create(noises, 123456789L, fixtureSettings);
+            var reference = RandomState.createForTesting(noises, 123456789L, fixtureSettings);
             var context = SamplerContext.builder().enableCaches().build();
             for (var bound : target.conditions()) {
                 var function = DensityFunction.CODEC.parse(ops,
@@ -407,11 +407,11 @@ class OfflineNativeTectonicTest {
         }
         for (String id : List.of("badlands_canyon", "badlands_plateaus")) {
             var target = TerrainTargets.find(id);
-            var random = RandomState.create(noises, 123456789L, settings);
+            var random = RandomState.createForTesting(noises, 123456789L, settings);
             assertTrue(TerrainQuery.locator(lookup, random, options, target)
                     .locate(target, 0, 0, () -> false).isEmpty(), id + " is absent from the default fixture");
         }
-        var random = RandomState.create(noises, 123456789L, settings);
+        var random = RandomState.createForTesting(noises, 123456789L, settings);
         var debug = TerrainQuery.debugger(lookup, random, options).debug(1408, 94, -2688);
         assertTrue(List.of("Club", "Heart", "Spade", "Diamond").contains(debug.region()));
         assertTrue(Double.isFinite(debug.depthCutoff()));

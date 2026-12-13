@@ -2,13 +2,13 @@
 
 [English](README.en.md)
 
-将 Tectonic 3.0.29 模组版的服务端地形功能移植到 Paper 26.3。通过“服务器 → Tectonic 宏伟地形”创建独立世界，设置高山、大陆、海洋、洞穴、地下河、气候和世界高度。
+将 Tectonic 3.0.29 模组版的服务端地形功能移植到 Paper 26.4。通过“服务器 → Tectonic 宏伟地形”创建独立世界，设置高山、大陆、海洋、洞穴、地下河、气候和世界高度。
 
 不需要 Fabric、NeoForge 或数据包。原版主世界不受影响。
 
 ## 安装
 
-使用 Java 25 和 Paper 26.3。兼容性按原生接口检测，不限定 Paper 构建号。
+使用 Java 25 和 Paper 26.4。兼容性按原生接口检测，不限定 Paper 构建号。
 
 1. 更新 LunarCore 核心，将 `lc-terrain.jar` 放入 `plugins/LunarCore/modules/`。
 2. 将 `LC-Terrain-Agent.jar` 放在 Paper 启动文件旁。
@@ -115,7 +115,7 @@ java -Xmx4G -javaagent:LC-Terrain-Agent.jar -jar paper.jar --nogui
 配置界面由 WebUI 提供，不包含模组客户端设置页，也不保证与模组同种子逐方块一致。大高度会增加生成和内存成本，按机器性能选择视距和高度。
 
 ```powershell
-.\gradlew.bat :terrain-agent:test :lc-terrain:test :terrain-agent:jar :lc-terrain:jar "-Plc.paperServerHome=E:/LC-Test-26.3"
+.\gradlew.bat :terrain-agent:test :lc-terrain:test :terrain-agent:jar :lc-terrain:jar "-Plc.paperServerHome=E:/LC-Test-26.4"
 ```
 
 本地 Paper 参数可省略，省略时使用构建文件中的开发包。测试覆盖原生读写、世界高度、温度隔离、神殿读档、混合数据和命令采样；`tools/terrain-native-probe/` 为独立测试工具，不随插件启用。

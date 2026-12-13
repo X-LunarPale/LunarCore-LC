@@ -24,6 +24,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.util.InclusiveRange;
 import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
@@ -178,33 +179,34 @@ public final class NativeTectonicFeatures {
                         && VANILLA_SNOWY.contains(key.identifier().getPath())).orElse(false);
     }
 
-    private record DensityCondition(DensitySampler sampler, float min, float max) implements PlacementModifier {
+    // None of our filters, count modifiers or vertical shifts move the input column.
+    private interface ColumnPlacement extends PlacementModifier {
+        @Override default InclusiveRange<Integer> modifyXzDomain(InclusiveRange<Integer> domain) { return domain; }
+        @Override default MapCodec<? extends PlacementModifier> codec() { return MapCodec.unit(this); }
+    }
+
+    private record DensityCondition(DensitySampler sampler, float min, float max) implements ColumnPlacement {
         @Override public void modify(PlacementContext context, RandomSource random, BlockPos origin, Consumer<BlockPos> output) {
             float value = sampler.sampleValue(SamplerContext.EMPTY_UNCACHED, origin.getX(), origin.getY(), origin.getZ());
             if (value >= min && value <= max) output.accept(origin);
         }
-
-        @Override public MapCodec<? extends PlacementModifier> codec() { return MapCodec.unit(this); }
     }
 
-    private record NoiseSlope(Noise noise, float slope, int offset, float xzScale, float yScale) implements PlacementModifier {
+    private record NoiseSlope(Noise noise, float slope, int offset, float xzScale, float yScale) implements ColumnPlacement {
         @Override public void modify(PlacementContext context, RandomSource random, BlockPos origin, Consumer<BlockPos> output) {
             int count = (int) Math.ceil(noise.get(origin.getX() * xzScale, origin.getY() * yScale,
                     origin.getZ() * xzScale) * slope) + offset;
             for (int i = 0; i < count; i++) output.accept(origin);
         }
-
-        @Override public MapCodec<? extends PlacementModifier> codec() { return MapCodec.unit(this); }
     }
 
     static record HeightStabilizedCount(VerticalAnchor maxY, float countPerSection,
-                                       boolean biasedToBottom) implements PlacementModifier {
+                                       boolean biasedToBottom) implements ColumnPlacement {
         @Override public void modify(PlacementContext context, RandomSource random, BlockPos origin, Consumer<BlockPos> output) {
-            int top = maxY.resolveY(context);
-            candidates(context.getMinGenY(), top, countPerSection, biasedToBottom, random, origin).forEach(output);
+            var anchors = context.verticalAnchorContext();
+            int top = maxY.resolveY(anchors);
+            candidates(anchors.minY(), top, countPerSection, biasedToBottom, random, origin).forEach(output);
         }
-
-        @Override public MapCodec<? extends PlacementModifier> codec() { return MapCodec.unit(this); }
     }
 
     static List<BlockPos> candidates(int minY, int maxY, float countPerSection, boolean biasedToBottom,

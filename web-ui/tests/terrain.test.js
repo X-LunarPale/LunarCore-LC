@@ -4,7 +4,7 @@ import { defaultConfig, parseConfig, parseSchema, parseStatus, sameConfig, sameS
 
 function fixture() {
   return {
-    supported: true, gameVersion: '26.3', upstream: { name: 'Tectonic', version: '3.0.29', license: 'MIT' }, schema: [], heights: [384, 640, 1024],
+    supported: true, gameVersion: '26.4', upstream: { name: 'Tectonic', version: '3.0.29', license: 'MIT' }, schema: [], heights: [384, 640, 1024],
     defaults: { ...defaultConfig }, presets: [{ id: 'alpine', name: '宏伟山脉', config: { ...defaultConfig } }],
     worlds: [{
       name: 'alpine', key: 'lc_terrain:alpine', seed: '9223372036854775807', config: { ...defaultConfig },
@@ -100,7 +100,7 @@ test('status rejects lossy seeds, mismatched heights and invalid world rows', ()
 })
 
 test('status rejects incomplete metadata and duplicate or malformed presets', () => {
-  for (const patch of [{ gameVersion: 26.3 }, { gameVersion: '1.21' }, { supported: 'true' }, { busy: null }, { error: undefined }, { upstream: null }, { upstream: { name: 'Tectonic', version: '3.0.28', license: 'MIT' } }]) {
+  for (const patch of [{ gameVersion: 26.4 }, { gameVersion: '26.3' }, { gameVersion: '1.21' }, { supported: 'true' }, { busy: null }, { error: undefined }, { upstream: null }, { upstream: { name: 'Tectonic', version: '3.0.28', license: 'MIT' } }]) {
     assert.throws(() => parseStatus({ ...fixture(), ...patch }))
   }
   const duplicate = fixture()

@@ -6,7 +6,7 @@ val localPaper = providers.gradleProperty("lc.paperServerHome").orNull
 if (localPaper == null) {
     apply(plugin = "io.papermc.paperweight.userdev")
     dependencies {
-        "paperweightDevelopmentBundle"("io.papermc.paper:dev-bundle:26.3.build.202-stable@zip")
+        "paperweightDevelopmentBundle"("io.papermc.paper:dev-bundle:26.4.build.64-alpha@zip")
     }
 } else {
     dependencies {

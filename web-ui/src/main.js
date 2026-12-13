@@ -32,7 +32,7 @@ setAuthHooks(
   () => {
     auth.logout(false)
     if (router.currentRoute.value.name !== 'login') {
-      router.replace({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
+      router.replace({ name: 'login', query: { redirect: router.currentRoute.value.fullPath, expired: 1 } })
     }
   }
 )

@@ -1,6 +1,6 @@
 # LunarCore 琉月
 
-**v0.2.0 Build** · Paper 26.3 · Java 25 · GPL v3
+**[v1.0.0 Release](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)** · Paper 26.4 · Java 25 · GPL v3
 
 **Note: Most of this project is created by AI and their Agents such as GPT-6.1-Sol, GPT-6-Astra, Claude-Opus-5.5, Deepseek-V4.1-Flash! Most have passed manual testing!**
 
@@ -12,7 +12,7 @@ LunarCore 琉月 (LC) provides basic commands and a web panel for Minecraft surv
 
 ## Install
 
-1. Place the `LunarCore-0.2.0.jar` build (optionally renamed to `LunarCore.jar`) in the server's `plugins/` folder. Use the release list for published downloads.
+1. Download [LunarCore-1.0.0.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar) and place it in the server's `plugins/` folder.
 2. Start the server and wait for its libraries to download.
 3. Open `http://127.0.0.1:8765` on the server computer. Follow the console login instructions and change the password.
 4. Install features under **Modules → Module market**, then fully restart.

@@ -222,7 +222,7 @@ public class WebServer implements WebRegistry {
         File file = new File(plugin.getDataFolder(), PASSWORD_FILE);
         boolean saved = false;
         try {
-            java.nio.file.Files.writeString(file.toPath(), "LunarCore 琉月 Web 面板管理员账号\n地址：" + url()
+            java.nio.file.Files.writeString(file.toPath(), BrandingManager.DEFAULT_NAME + " Web 面板管理员账号\n地址：" + url()
                     + "\n账号：" + user + "\n密码：" + password + "\n生成时间：" + new java.util.Date()
                     + "\n\n请登录后立即修改密码，并删除本文件！\n", StandardCharsets.UTF_8);
             saved = true;
@@ -235,8 +235,8 @@ public class WebServer implements WebRegistry {
         log.warning(first ? " LC Web 面板已创建初始管理员账号" : " LC Web 面板管理员密码已重置");
         log.warning("   地址：" + url());
         log.warning("   账号：" + user);
-        log.warning("   密码：" + password);
-        if (saved) log.warning("   已同时保存到 plugins/" + plugin.getName() + "/" + PASSWORD_FILE + "（查看后请删除）");
+        if (saved) log.warning("   初始密码已保存到 plugins/" + plugin.getName() + "/" + PASSWORD_FILE + "（查看后请删除）");
+        else log.warning("   密码：" + password);
         log.warning(" 请登录后立即修改密码！忘记密码可在控制台执行 /lc web resetadmin");
         log.warning(line);
     }
@@ -431,7 +431,7 @@ public class WebServer implements WebRegistry {
         String html;
         if (index == null) {
             html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>LunarCore</title></head>"
-                    + "<body style=\"font-family:sans-serif;padding:40px\"><h2>LunarCore 琉月</h2>"
+                    + "<body style=\"font-family:sans-serif;padding:40px\"><h2>" + BrandingManager.DEFAULT_NAME + "</h2>"
                     + "<p>Web 前端未打包进插件（缺少 web/index.html）。请先在 web-ui 目录执行 npm ci && npm run build 后重新构建插件。</p>"
                     + "<p>API 仍可用：<code>" + base + "/api/auth/info</code></p></body></html>";
         } else {

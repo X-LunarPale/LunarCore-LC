@@ -1,6 +1,6 @@
 # Scoreboard 模块
 
-Java25/Paper26.3 标准 LunarCore 模块，无跨模块实现类引用。默认右侧sidebar；island基于Adventure BossBar，加载可选资源包后使用专用bitmap字体呈现黑色圆角胶囊和定宽文字；未加载/拒绝/失败时保留原版顶部信息条。未全局覆盖原版BossBar纹理，不修改其他插件资源包。胶囊覆盖自己原版条为字体位置校准效果，仍需客户端验证；多BossBar堆叠位置由客户端决定，不能保证固定首行或任意像素位置。
+Java25/Paper26.4 标准 LunarCore 模块，无跨模块实现类引用。默认右侧sidebar；island基于Adventure BossBar，加载可选资源包后使用专用bitmap字体呈现黑色圆角胶囊和定宽文字；未加载/拒绝/失败时保留原版顶部信息条。未全局覆盖原版BossBar纹理，不修改其他插件资源包。胶囊覆盖自己原版条为字体位置校准效果，仍需客户端验证；多BossBar堆叠位置由客户端决定，不能保证固定首行或任意像素位置。
 
 ## 玩家与权限
 

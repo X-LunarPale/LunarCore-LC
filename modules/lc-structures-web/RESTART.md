@@ -2,10 +2,10 @@
 
 需要 `core.server.manage` 权限。保存结构设置后可选择“确认重启”或“稍后重启”；之后也可以点击“立即重启生效”。更改未保存时先保存，不能通过重启按钮丢弃草稿。
 
-桥接使用 Paper 的重启机制，读取 `spigot.yml` 的 `settings.restart-script`。**脚本必须由服主配置，并保留服务器原有 Java 路径、内存和启动参数**。使用宏伟地形时不要漏掉 `-javaagent:LC-Terrain-Agent.jar`。模块不生成或改写运行服启动脚本，不接收网页传入的命令。
+桥接使用 Paper 的重启机制，读取 `config/paper-global.yml` 的 `watchdog.restart-script`。**脚本必须由服主配置，并保留服务器原有 Java 路径、内存和启动参数**。使用宏伟地形时不要漏掉 `-javaagent:LC-Terrain-Agent.jar`。模块不生成或改写运行服启动脚本，不接收网页传入的命令。
 
 ```yaml
-settings:
+watchdog:
   restart-script: ./start.sh
 ```
 
@@ -19,7 +19,7 @@ sleep 2
 exec java -Xms1G -Xmx2G -jar paper.jar --nogui >> server-console.log 2>&1
 ```
 
-脚本路径建议使用无空格的相对路径，脚本须可读；Paper 使用 `sh` 调用，不能依赖交互终端的输入。先在停服时独立验证启动命令能启动正确的服务器。修改 spigot.yml 后完整重启以加载配置。
+脚本路径建议使用无空格的相对路径，脚本须可读；Paper 使用 `sh` 调用，不能依赖交互终端的输入。先在停服时独立验证启动命令能启动正确的服务器。修改 config/paper-global.yml 后完整重启以加载配置。
 
 Windows 使用 `restart-script: ./start.bat`，批处理示例：
 
@@ -45,6 +45,6 @@ java -Xms1G -Xmx2G -jar paper.jar --nogui
 
 ## English
 
-Requires core.server.manage. Save first, then confirm Restart or choose Restart later; Restart to apply remains available. Configure Paper's settings.restart-script using the server's actual launch command, preserving the Java path, memory settings and any terrain javaagent. The module never writes a launch script or accepts shell commands from the browser.
+Requires core.server.manage. Save first, then confirm Restart or choose Restart later; Restart to apply remains available. Configure Paper's watchdog.restart-script using the server's actual launch command, preserving the Java path, memory settings and any terrain javaagent. The module never writes a launch script or accepts shell commands from the browser.
 
 Missing/unreadable scripts reject restart with HTTP 400 without stopping the server. Duplicate requests are rejected. The delayed task rechecks the script and pending changes before invoking Paper. Recovery is confirmed by a changed JVM start time, not by an HTTP success response. After 120 seconds without confirmation, the page asks the operator to check the server control panel and does not retry the mutation. The presence check cannot prove a script's contents are correct. This release's automatic-launch test used macOS; the Windows snippet is an example, not a tested deployment.

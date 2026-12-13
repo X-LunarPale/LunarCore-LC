@@ -4,7 +4,7 @@ import { t } from '../i18n'
 
 <template>
   <div class="page welcome-page">
-    <header class="page-header"><h1 class="page-title">{{ t('账号与访问') }}</h1></header>
+    <header class="page-header"><h1 class="page-title"><Icon name="user" />{{ t('账号与访问') }}</h1></header>
     <section class="access-panel">
       <div class="access-copy">
         <h2><Icon name="lock" :size="16" />{{ t('等待分配管理权限') }}</h2>

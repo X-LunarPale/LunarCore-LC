@@ -52,12 +52,9 @@ class NativeTectonicClimateTest {
     public record Box(int minY) {
         public Box moved(int x, int y, int z) { return new Box(minY + y); }
     }
-    public record ManagedWorld(BiomeManager manager) {
-        public BiomeManager getBiomeManager() { return manager; }
-    }
-    public record Region(ManagedWorld level, BiomeManager manager) {
-        public ManagedWorld getLevel() { return level; }
-        public BiomeManager getBiomeManager() { return manager; }
+    // Use the real 26.4 LevelReader default method so the agent sees both worlds and regions.
+    public interface Reader extends net.minecraft.world.level.LevelReader {
+        Reader getLevel();
     }
 
     @BeforeAll static void loadRegistries() throws Exception {
@@ -168,7 +165,7 @@ class NativeTectonicClimateTest {
                 options(Map.of("general.snow_start_offset", 512)));
         var settings = lookup.lookupOrThrow(Registries.NOISE_SETTINGS)
                 .getOrThrow(NoiseGeneratorSettings.OVERWORLD);
-        var random = RandomState.create(lookup.lookupOrThrow(Registries.NOISE), 123456789L, settings.value());
+        var random = RandomState.createForTesting(lookup.lookupOrThrow(Registries.NOISE), 123456789L, settings.value());
         var sampler = random.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
         HolderSet<Biome> explicit = HolderSet.direct(original);
         HolderSet<Biome> tagged = biomes.getOrThrow(BiomeTags.IS_OCEAN);
@@ -206,7 +203,7 @@ class NativeTectonicClimateTest {
         BlockPos mountain = new BlockPos(19, 700, -37);
         Holder<Biome> adjusted = selected.getBiome(mountain);
         assertNotSame(original.value(), adjusted.value());
-        assertSame(adjusted, selected.getNoiseBiomeAtQuart(0, 0, 0));
+        assertSame(adjusted, selected.getBiome(0, 0, 0));
         assertSame(original, untouched.getBiome(mountain));
         assertEquals(original.unwrapKey(), adjusted.unwrapKey());
         assertEquals(original.tags().toList(), adjusted.tags().toList());
@@ -222,12 +219,12 @@ class NativeTectonicClimateTest {
     @Test void replacingAndDetachingAWorldReleasesPoliciesAndAlreadyInheritedResolvers() throws Exception {
         Holder<Biome> original = biomes.getOrThrow(Biomes.FOREST);
         var selected = manager(original);
-        var inherited = manager(original);
-        var world = new ManagedWorld(selected);
+        var inherited = reader(original, selected);
+        var world = selected;
         Object firstGenerator = new Object();
         NativeTectonicClimate.attach(world, firstGenerator, selected,
                 options(Map.of("general.snow_start_offset", 512, "oceans.monument_offset", -30)));
-        hook("inheritBiomeManager", new Class<?>[]{Object.class}, new Region(world, inherited));
+        hook("inheritBiomeManager", new Class<?>[]{Object.class}, inherited);
         BlockPos mountain = new BlockPos(19, 700, -37);
         Holder<Biome> first = selected.getBiome(mountain);
         assertSame(first, inherited.getBiome(mountain));
@@ -272,8 +269,19 @@ class NativeTectonicClimateTest {
         assertSame(packet, hook("adjustSpawnInfo", new Class<?>[]{Object.class, Object.class}, secondWorld, packet));
     }
 
-    private static BiomeManager manager(Holder<Biome> biome) {
-        return new BiomeManager((x, y, z) -> biome, 123456789L);
+    private static Reader manager(Holder<Biome> biome) { return reader(biome, null); }
+
+    private static Reader reader(Holder<Biome> biome, Reader level) {
+        var manager = new BiomeManager((x, y, z) -> biome, 123456789L);
+        return (Reader) java.lang.reflect.Proxy.newProxyInstance(Reader.class.getClassLoader(),
+                new Class<?>[]{Reader.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getLevel" -> level;
+                    case "getChunk" -> null;
+                    case "getUncachedBiome" -> manager.getBiome((int) args[0], (int) args[1], (int) args[2]);
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                });
     }
 
     private static TerrainOptions options(Map<String, Object> advanced) {

@@ -1,4 +1,4 @@
-# Paper 26.3 生存服预设。合并到 GrimAC 对应文件，不替换消息或数据库设置。
+# Paper 26.4 生存服预设。合并到 GrimAC 对应文件，不替换消息或数据库设置。
 # Simulation 从所有处罚分组排除，并通过 LuckPerms 豁免其检测与回弹。
 permissions:
   grim.exempt.simulation: true

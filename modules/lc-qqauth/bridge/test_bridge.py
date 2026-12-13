@@ -913,7 +913,7 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     def resolution(players, milliseconds=30000):
         return {"ok": True, "handled": True, "status": "authorized", "reply": "预检通过",
-                "data": {"server_name": "LunaAzure · 琉月·冰澜",
+                "data": {"server_name": "LunarCore 琉月",
                          "players": players, "duration_ms": milliseconds}}
 
     async def test_direct_mute_then_game_and_other_same_app_group_with_receipt(self):
@@ -1636,7 +1636,7 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
                         "type": "report_closed", "created_at": 1796360400000, "data": {
                         "report_id": "12345678-1234-4321-abcd-123456789abc",
                         "reporter": "举报玩家", "player": "Reported_Player", "category": "HARASSMENT",
-                        "server_name": "LunaAzure · 琉月·冰澜", "bindings": [],
+                        "server_name": "LunarCore 琉月", "bindings": [],
                         "conclusion": "结案内容" * 250, "operator": "Administrator", "closed_at": 1796360400000}}
                         for index in range(20)]}
         body = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")

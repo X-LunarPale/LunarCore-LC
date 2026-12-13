@@ -38,7 +38,7 @@ record WorldOptions(String name, World.Environment environment, WorldType type, 
             throw new IllegalArgumentException("世界路径不可越过世界目录");
         return target;
     }
-    /** Accept legacy name roots or the exact 26.3 dimension path under a direct save root. */
+    /** Accept legacy name roots or the exact 26.4 dimension path under a direct save root. */
     static Path loadedSaveRoot(Path container, String name, Path folder, String namespace, String dimension) throws IOException {
         Path expected = safePath(container,name);
         Path base = container.toRealPath();

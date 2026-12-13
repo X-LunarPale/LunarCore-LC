@@ -18,7 +18,6 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.attribute.EnvironmentAttributeMap;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeSpecialEffects;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.Climate;
@@ -46,7 +45,7 @@ public final class NativeTectonicClimate {
     private static final String HOOKS = "com.lunarboreal.terrain.agent.NativeTerrainHooks";
     private static final Map<Object, WorldClimate> WORLDS = new IdentityHashMap<>();
 
-    private record WorldClimate(Object generator, BiomeManager manager, TemperatureBiomes resolver) {}
+    private record WorldClimate(Object generator, Object manager, TemperatureBiomes resolver) {}
 
     private NativeTectonicClimate() {}
 
@@ -95,10 +94,10 @@ public final class NativeTectonicClimate {
     }
 
     public static void attach(ServerLevel level, TerrainOptions options) throws Exception {
-        attach(level, level.getChunkSource().getGenerator(), level.getBiomeManager(), options);
+        attach(level, level.getChunkSource().getGenerator(), level, options);
     }
 
-    static synchronized void attach(Object level, Object generator, BiomeManager manager,
+    static synchronized void attach(Object level, Object generator, Object manager,
                                     TerrainOptions options) throws Exception {
         detach(level);
         int offset = (int) options.number("general.snow_start_offset");

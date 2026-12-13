@@ -31,7 +31,7 @@
 
 将同一次构建的核心与 `lc-report.jar` 一起更新。把兼容当前 Paper 版本的 [FlashbackServer](https://github.com/Zeffut/FlashbackServer) 放入 `plugins/`，把 `lc-report.jar` 放入 `plugins/LunarCore/modules/`，然后启动服务器。
 
-Paper 26.3 build 238 可使用创作者与举报构建包所附的 `FlashbackServer-1.2.4-lc.1-paper26.3-b238.jar`。已安装 SimplyFlashback 时可保留它的 `/replay`，兼容版的管理命令为 `/flashbackserverreplay`。
+录像回放需另装与当前 Paper 26.4 构建兼容的 FlashbackServer。
 
 玩家用 `/report` 打开游戏内菜单，选择在线玩家和举报原因。提交时开始录制被举报者，约 30 秒后保存回放。被举报者中途退出时会尝试保存已录制的部分。录制不可用时，举报记录仍会保留。
 
@@ -43,7 +43,7 @@ Paper 26.3 build 238 可使用创作者与举报构建包所附的 `FlashbackSer
 
 ## 公开下载与投稿
 
-v0.1.0-pre.3 的源码、模块市场与发布附件位于公开仓库 [LunarCore-LC](https://github.com/X-LunarPale/LunarCore-LC)。网页下载和面板安装无需登录 GitHub，也不需要令牌。
+v1.0.0 的源码、模块市场与发布附件位于公开仓库 [LunarCore-LC](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)。网页下载和面板安装无需登录 GitHub，也不需要令牌。
 
 所有人都可以通过 PR 或 Issues [投稿模块](../../CONTRIBUTING.md)。社区作者在自己的公开 Release 上传文件，市场目录提供下载链接。社区模块目前需手动安装；面板一键安装提供与核心一起发布的官方模块。
 

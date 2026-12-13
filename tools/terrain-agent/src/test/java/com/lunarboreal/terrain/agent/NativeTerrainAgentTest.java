@@ -90,7 +90,9 @@ class NativeTerrainAgentTest {
                 "net/minecraft/world/level/levelgen/structure/structures/OceanMonumentPieces$MonumentBuilding",
                 "net/minecraft/world/level/chunk/storage/SerializableChunkData",
                 "net/minecraft/world/level/biome/Biome",
-                "net/minecraft/world/level/biome/BiomeManager",
+                "net/minecraft/world/level/Level",
+                "net/minecraft/world/level/LevelReader",
+                "net/minecraft/server/level/ServerLevel",
                 "net/minecraft/server/level/WorldGenRegion",
                 "net/minecraft/server/level/ServerPlayer",
                 "net/minecraft/world/level/chunk/storage/IOWorker",
@@ -154,7 +156,7 @@ class NativeTerrainAgentTest {
                     nativeClass("world.level.chunk.UpgradeData").getField("EMPTY").get(null),
                     java.util.Map.of(), packedTicks,
                     Array.newInstance(Class.forName("it.unimi.dsi.fastutil.shorts.ShortList"), 0),
-                    false, List.of(), List.of(), List.of(), tagClass.getConstructor().newInstance(), null);
+                    false, List.of(), null, List.of(), List.of(), tagClass.getConstructor().newInstance(), null);
             NativeTerrainHooks.afterCopy(factory, chunkData);
             assertNotNull(serialized.getMethod("write").invoke(chunkData));
             assertEquals(1, written.get());
@@ -235,10 +237,11 @@ class NativeTerrainAgentTest {
         Object blocks = strategy.getMethod("createForBlockStates", idMap).invoke(null,
                 nativeClass("world.level.block.Block").getField("BLOCK_STATE_REGISTRY").get(null));
         Object biomes = strategy.getMethod("createForBiomes", idMap).invoke(null, biomeIds);
+        Object noiseBiomes = strategy.getMethod("createForNoiseBiomes", idMap).invoke(null, biomeIds);
         Object air = nativeClass("world.level.block.Blocks").getField("AIR").get(null);
         Object airState = air.getClass().getMethod("defaultBlockState").invoke(air);
         return nativeClass("world.level.chunk.PalettedContainerFactory").getConstructors()[0]
-                .newInstance(blocks, airState, null, biomes, biome, null, null);
+                .newInstance(blocks, airState, null, biome, noiseBiomes, null, biomes, null, null);
     }
 
     private static Class<?> nativeClass(String name) throws ClassNotFoundException {

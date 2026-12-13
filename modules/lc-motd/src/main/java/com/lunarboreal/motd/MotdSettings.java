@@ -9,8 +9,8 @@ record MotdSettings(boolean enabled, String line1, String line2, MaintenanceSett
         this(enabled, line1, line2, MaintenanceSettings.defaults());
     }
     static final int MAX_LINE_LENGTH = 512;
-    static final String DEFAULT_LINE1 = "<gradient:#9cecff:#8ea8ff><bold>Lunazure 琉月·冰澜</bold></gradient>";
-    static final String DEFAULT_LINE2 = "<white>共赴冰澜之境 <aqua>｜ <aqua>{online}<white>/{max} 人在线 <aqua>｜ <white>{version}";
+    static final String DEFAULT_LINE1 = "<gradient:#9cecff:#8ea8ff><bold>LunarCore 琉月</bold></gradient>";
+    static final String DEFAULT_LINE2 = "<white>欢迎加入服务器 <aqua>｜ <aqua>{online}<white>/{max} 人在线 <aqua>｜ <white>{version}";
     private static final Set<String> FIELDS = Set.of("enabled", "line1", "line2");
 
     MotdSettings {

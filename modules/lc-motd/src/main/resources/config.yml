@@ -1,6 +1,6 @@
 enabled: true
-line1: '<gradient:#9cecff:#8ea8ff><bold>Lunazure 琉月·冰澜</bold></gradient>'
-line2: '<white>共赴冰澜之境 <aqua>｜ <aqua>{online}<white>/{max} 人在线 <aqua>｜ <white>{version}'
+line1: '<gradient:#9cecff:#8ea8ff><bold>LunarCore 琉月</bold></gradient>'
+line2: '<white>欢迎加入服务器 <aqua>｜ <aqua>{online}<white>/{max} 人在线 <aqua>｜ <white>{version}'
 
 maintenance:
   enabled: false

@@ -65,7 +65,7 @@ async function unbind() {
 
 <template>
   <div class="page profile-page">
-    <header class="page-header"><h1 class="page-title">{{ t('个人设置') }}</h1></header>
+    <header class="page-header"><h1 class="page-title"><Icon name="user-cog" />{{ t('个人设置') }}</h1></header>
       <section class="identity-panel">
         <div class="identity-head"><Icon name="user-round" :size="20" /><div><h2>{{ auth.user?.username }}</h2><span :title="auth.user?.role">{{ auth.user?.roleName || auth.user?.role }}</span></div></div>
         <dl class="identity-details"><div><dt>{{ t('上次登录') }}</dt><dd>{{ formatDateTime(auth.user?.lastLogin) }}</dd></div><div><dt>{{ t('会话到期') }}</dt><dd>{{ formatDateTime(auth.user?.expiresAt) }}</dd></div></dl>

@@ -25,8 +25,8 @@ def main():
     textures = PACK / 'assets/lunar/textures/font'
     textures.mkdir(parents=True, exist_ok=True)
     save_json(PACK / 'pack.mcmeta', {'pack': {
-        'description': 'Lunar Island · 胶囊背景与等宽字体 · 26.3',
-        'min_format': [97, 1], 'max_format': [97, 1]
+        'description': 'Lunar Island · 胶囊背景与等宽字体 · 26.4',
+        'min_format': [104, 0], 'max_format': [104, 0]
     }})
     bg = Image.new('RGBA', (192, 18))
     draw = ImageDraw.Draw(bg)
@@ -81,7 +81,7 @@ def main():
     save_json(OUT / 'widths.json', {f'{cp:04X}':widths[cp] for cp in sorted(widths)})
     (PACK / 'LICENSES').mkdir(exist_ok=True)
     (PACK / 'LICENSES' / 'NotoSansSC-OFL.txt').write_bytes((OUT / 'OFL.txt').read_bytes())
-    sample = 'TPS 14.46 琉月冰澜'
+    sample = 'TPS 14.46 LunarCore 琉月'
     preview = Image.new('RGBA', (400, 100), (77, 101, 116, 255))
     preview.alpha_composite(bg, (40, 35))
     lookup = {cp:i for i,cp in enumerate(chars)}
@@ -106,7 +106,7 @@ def main():
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     (OUT / 'lunar-island.zip.sha256').write_text(digest+'  '+archive.name+'\n', encoding='utf-8')
     save_json(OUT / 'build-manifest.json', {
-        'resource_format': [97,1], 'background': {'width':192,'height':18,'ascent':7,'expected_advance':193,'halves':2,'source_cell':[96,18],'half_advance':97,'join_offset':-1},
+        'resource_format': [104,0], 'background': {'width':192,'height':18,'ascent':7,'expected_advance':193,'halves':2,'source_cell':[96,18],'half_advance':97,'join_offset':-1},
         'mono': {'codepoints':len(chars),'cell':[16,16],'height':8,'ascent':2,'widths':'widths.properties','sentinel_alpha':None,'space_advance':3},
         'font_source_name':source.name,'font_source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
         'pillow_version':__import__('PIL').__version__, 'archive_sha256':digest,

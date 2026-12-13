@@ -1,6 +1,6 @@
 # LcPlayerTitleWeb
 
-独立标准 Bukkit `JavaPlugin`，为单独安装且公开 API 能力兼容的 **PlayerTitle** 提供 LunarCore Web 可视管理。Java 25 / Paper 26.3，`depend: LunarCore`、`softdepend: PlayerTitle`。不是 LunarCore 模块，构建产物放普通 `plugins/`；不要放入 LunarCore modules。服务器安装、启停和部署由运维执行。
+独立标准 Bukkit `JavaPlugin`，为单独安装且公开 API 能力兼容的 **PlayerTitle** 提供 LunarCore Web 可视管理。Java 25 / Paper 26.4，`depend: LunarCore`、`softdepend: PlayerTitle`。不是 LunarCore 模块，构建产物放普通 `plugins/`；不要放入 LunarCore modules。服务器安装、启停和部署由运维执行。
 
 本桥接全部为独立编写的代码。PlayerTitle 为 ARR 商业软件；仓库不包含其 jar、反编译源码或复制的实现，也不将其 shade。仅通过实际 PlayerTitle 插件 ClassLoader 加载公开 API，并调用公开 static 方法、参数 setter 和返回 DTO getter；没有私有反射、DB、内部服务、命令执行或整数枚举扫描。
 
