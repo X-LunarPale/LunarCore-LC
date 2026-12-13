@@ -246,7 +246,7 @@ public final class TectonicModel {
                 resources.put(key, result);
                 return result;
             } catch (IOException e) {
-                throw new IllegalStateException("Cannot read native 26.4 generator resource " + resource, e);
+                throw new IllegalStateException("Cannot read native generator resource " + resource, e);
             }
         }
 

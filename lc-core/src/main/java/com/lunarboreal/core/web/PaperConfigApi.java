@@ -1,6 +1,7 @@
 package com.lunarboreal.core.web;
 
 import com.lunarboreal.api.web.HttpException;
+import org.bukkit.Bukkit;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Fixed-scope Paper 26.4 file editor. Never invokes Bukkit/Paper reload or edits world files. */
+/** Fixed-scope Paper file editor. Never invokes Bukkit/Paper reload or edits world files. */
 final class PaperConfigApi {
     private static final Object SAVE_LOCK = new Object();
     private static final int CONFIG_VERSION = 31;
@@ -136,7 +137,8 @@ final class PaperConfigApi {
         out.put("values", values);
         out.put("unknownKeys", unknown);
         out.put("unknownPolicy", "未收录项仅展示键名且保持原样；敏感值不返回。");
-        out.put("defaultValueMeaning", "Paper 26.4 参考缺省值；不代表运行时有效值。缺失字段不允许写入。");
+        String paper = Bukkit.getServer() == null ? "Paper" : "Paper " + Bukkit.getMinecraftVersion();
+        out.put("defaultValueMeaning", paper + " 参考缺省值；不代表运行时有效值。缺失字段不允许写入。");
         return out;
     }
 

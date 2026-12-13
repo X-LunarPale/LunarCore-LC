@@ -76,6 +76,15 @@ BRIDGES = (
 )
 
 
+def build_property(name: str) -> str:
+    text = (ROOT / "gradle.properties").read_text(encoding="utf-8")
+    return next(line.split("=", 1)[1].strip() for line in text.splitlines() if line.startswith(name + "="))
+
+
+def java_release() -> str:
+    return build_property("javaRelease")
+
+
 def version() -> str:
     text = (ROOT / "gradle.properties").read_text(encoding="utf-8")
     found = re.findall(r"^lcVersion=(alpha[1-9][0-9]*)\s*$", text, re.MULTILINE)
@@ -205,12 +214,10 @@ def main() -> None:
         bridge = output / name
         shutil.copyfile(built_bridge, bridge)
         packaged_bridges.append(bridge)
-    manifest = {p.relative_to(ROOT).as_posix(): digest(p) for p in paths}
     with zipfile.ZipFile(source, "w") as archive:
         for path in paths:
             add_file(archive, path, "LunarCore/" + path.relative_to(ROOT).as_posix())
-        add_bytes(archive, "SOURCE-SHA256.json", (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-    instructions = f"""LunarCore {release} / Java 25 / Paper 26.4 build 64
+    instructions = f"""LunarCore {release} / Java {java_release()} / Paper {build_property('paperVersion')}
 本轮版本重新从 alpha1 编号，后续仅使用 alphaN；重编号前本地旧交付不作为当前版本。
 先备份并停服，替换 plugins 中的 LunarCore JAR；不要留下多个版本，也不要热覆盖。
 QQAuth 默认不自动启动；配置群组和桥接后停服设 modules.qqauth-autostart: true，且从 modules.disabled 移除 qqauth。
@@ -231,9 +238,7 @@ LcMultiverseWeb.jar 与 LcPlayerTitleWeb.jar 若随包提供，均为可选独�
         with zipfile.ZipFile(path) as archive:
             if archive.testzip() is not None:
                 raise ValueError(f"ZIP integrity failed: {path.name}")
-    checks = {p.name: digest(p) for p in (jar, source, *packaged_bridges, bundle)}
-    (output / "SHA256SUMS.txt").write_text("".join(f"{value}  {name}\n" for name, value in checks.items()), encoding="utf-8")
-    print(json.dumps({"version": release, "source_files": len(paths), "output": str(output), "sha256": checks}, indent=2))
+    print(json.dumps({"version": release, "source_files": len(paths), "output": str(output)}, indent=2))
 
 
 if __name__ == "__main__":

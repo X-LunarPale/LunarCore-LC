@@ -23,7 +23,6 @@ This release targets Paper 26.4 and Java 25. Start with the [core JAR](https://g
 | `lc-structures-web.jar` | Structure management; download the generation plugin separately |
 | `LcMultiverseWeb.jar`, `LcPlayerTitleWeb.jar` | Optional standalone plugins |
 | `module-market.json` | Module versions, dependencies and downloads |
-| `SHA256SUMS.txt` | Download checksums |
 
 See [Installation](INSTALL.md) for upgrade steps and [Modules](MODULES.md) for optional features.
 

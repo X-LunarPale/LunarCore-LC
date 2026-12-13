@@ -25,8 +25,8 @@ class ModuleMarketTest {
     @Test void usesPublicReleaseDownloadWithoutApiOrCredentials() {
         var module = new ModuleMarket.Entry("motd", "", "", "", "", "server", "server", List.of(),
                 VERSION, "lc-motd.jar", "0".repeat(64), 1);
-        var uri = ModuleMarket.downloadUri(module);
-        assertEquals("https://github.com/X-LunarPale/LunarCore-LC/releases/download/v0.0.6-preview/lc-motd.jar",
+        var uri = ModuleMarket.downloadUri("example/custom-core", module);
+        assertEquals("https://github.com/example/custom-core/releases/download/v0.0.6-preview/lc-motd.jar",
                 uri.toString());
         assertNull(uri.getUserInfo());
         assertNull(uri.getQuery());

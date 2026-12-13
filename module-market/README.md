@@ -59,7 +59,6 @@
 - [核心插件](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar)
 - [全部附加模块](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-modules-1.0.0.zip)
 - [对应源码](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0-source.zip)
-- [文件校验值](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/SHA256SUMS.txt)
 
 GrimAC、Multiverse 与 PlayerTitle 的管理入口/桥接需要其独立插件，需放入 `plugins/` 并安装对应第三方插件，详见[模块使用](../docs/zh-CN/MODULES.md)。
 

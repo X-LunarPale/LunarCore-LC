@@ -7,7 +7,7 @@ import './styles.css'
 import App from './App.vue'
 import router, { updateTitle } from './router'
 import Icon from './components/Icon.vue'
-import { setAuthHooks, url } from './api'
+import { setAuthHooks } from './api'
 import { useAuth } from './stores/auth'
 import { useApp } from './stores/app'
 
@@ -19,14 +19,15 @@ app.component('Icon', Icon)
 
 const auth = useAuth()
 const panelApp = useApp()
-watch(() => [panelApp.info?.brand, panelApp.info?.logoUrl], () => {
+watch(() => [panelApp.brandName, panelApp.logo], () => {
   updateTitle(router.currentRoute.value)
   const favicon = document.querySelector('link[rel="icon"]')
   if (favicon) {
-    favicon.href = url(panelApp.info?.logoUrl || '/favicon.svg')
+    favicon.href = panelApp.logo
     favicon.removeAttribute('type')
   }
-})
+  document.documentElement.style.setProperty('--lc-brand-logo', `url("${panelApp.logo}")`)
+}, { immediate: true })
 setAuthHooks(
   () => auth.token,
   () => {

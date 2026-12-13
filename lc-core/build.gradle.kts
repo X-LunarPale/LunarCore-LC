@@ -44,6 +44,10 @@ val generateMarketCatalog by tasks.registering {
     val catalog = rootProject.file("module-market/catalog.json")
     inputs.file(catalog)
     inputs.property("version", project.version.toString())
+    val minecraftVersion = rootProject.extra["minecraftVersion"] as String
+    val repository = providers.gradleProperty("releaseRepository").get()
+    inputs.property("minecraftVersion", minecraftVersion)
+    inputs.property("repository", repository)
     officialModuleProjects.forEach { dependsOn(it.tasks.named("jar")); inputs.file(it.tasks.named<Jar>("jar").flatMap { jar -> jar.archiveFile }) }
     outputs.dir(marketResources)
     doLast {
@@ -57,7 +61,9 @@ val generateMarketCatalog by tasks.registering {
         }
         val output = marketResources.get().file("module-market.json").asFile
         output.parentFile.mkdirs()
-        output.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(mapOf("version" to project.version.toString(), "minecraft" to "26.4", "modules" to result))))
+        output.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(mapOf(
+            "version" to project.version.toString(), "minecraft" to minecraftVersion,
+            "repository" to repository, "modules" to result))))
     }
 }
 sourceSets.main { resources.srcDir(marketResources) }

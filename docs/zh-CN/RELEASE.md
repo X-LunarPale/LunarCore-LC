@@ -23,7 +23,6 @@
 | `lc-structures-web.jar` | 结构管理模块；生成插件另行下载 |
 | `LcMultiverseWeb.jar`、`LcPlayerTitleWeb.jar` | 可选独立插件 |
 | `module-market.json` | 模块版本、依赖与下载信息 |
-| `SHA256SUMS.txt` | 下载文件校验值 |
 
 安装步骤见[安装与升级](INSTALL.md)，模块选择见[模块使用](MODULES.md)。
 

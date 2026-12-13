@@ -9,7 +9,7 @@ val localPaper = providers.gradleProperty("lc.paperServerHome").orNull
 if (localPaper == null) {
     apply(plugin = "io.papermc.paperweight.userdev")
     dependencies {
-        "paperweightDevelopmentBundle"("io.papermc.paper:dev-bundle:26.4.build.64-alpha@zip")
+        "paperweightDevelopmentBundle"(rootProject.extra["paperDevBundle"] as String)
     }
 } else {
     dependencies {

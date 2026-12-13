@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { api, url } from '../../api'
+import { api } from '../../api'
 import { useApp } from '../../stores/app'
 import { t } from '../../i18n'
 
@@ -20,13 +20,8 @@ const error = ref('')
 let selection = 0
 
 const busy = computed(() => loading.value || nameBusy.value || logoBusy.value)
-const currentLogo = computed(() => {
-  const path = app.info?.logoUrl
-  return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? url(path) : url('/favicon.svg')
-})
-const hasCustomLogo = computed(() => !!app.info?.logoUrl && app.info.logoUrl !== '/favicon.svg')
-const previewLogo = computed(() => pendingLogo.value || currentLogo.value)
-const previewName = computed(() => name.value.trim() || savedName.value || 'LunarCore')
+const previewLogo = computed(() => pendingLogo.value || app.logo)
+const previewName = computed(() => name.value.trim() || savedName.value || app.brandName)
 const nameChanged = computed(() => name.value.trim() !== savedName.value)
 const nameLength = computed(() => Array.from(name.value.trim()).length)
 const validName = computed(() => nameLength.value >= 2 && nameLength.value <= 48 && !/[\u0000-\u001f\u007f-\u009f<>]/.test(name.value))
@@ -173,7 +168,7 @@ async function uploadLogo() {
 }
 
 async function restoreLogo() {
-  if (busy.value || !hasCustomLogo.value) return
+  if (busy.value || !app.hasCustomLogo) return
   const confirmed = await ElMessageBox.confirm(t('恢复默认 Logo？当前上传的图片将被移除。'), t('恢复默认 Logo'), { type: 'warning' }).then(() => true).catch(() => false)
   if (!confirmed) return
   logoBusy.value = true
@@ -224,7 +219,7 @@ onBeforeUnmount(() => { selection++ })
         <el-button :disabled="busy || !app.info" @click="input?.click()"><Icon name="image-up" :size="14" />&nbsp;{{ t('选择图片') }}</el-button>
         <span v-if="pendingFile" class="file-meta">{{ pendingFile.name }} · {{ dimensions?.width }} × {{ dimensions?.height }}</span>
         <el-button type="primary" :loading="logoBusy" :disabled="busy || !pendingLogo" @click="uploadLogo">{{ t('上传 Logo') }}</el-button>
-        <el-button :disabled="busy || !hasCustomLogo" @click="restoreLogo">{{ t('恢复默认 Logo') }}</el-button>
+        <el-button :disabled="busy || !app.hasCustomLogo" @click="restoreLogo">{{ t('恢复默认 Logo') }}</el-button>
       </div>
     </div>
   </section>

@@ -8,6 +8,8 @@
 
 使用 JDK 25 和 Node.js/npm。首次构建需要联网下载依赖。
 
+在 `gradle.properties` 中设置 `lcVersion`、`paperVersion`、`javaRelease` 和 `releaseRepository`（GitHub 的 `所有者/仓库`）。插件描述、模块下载地址、原生开发包和安装说明共用这些值。切换 Paper 版本后仍需测试原生接口兼容性。面板地址和端口在 `config.yml` 的 `web` 下设置，名称和图标可在面板中修改。
+
 ```bash
 cd web-ui
 npm ci

@@ -8,6 +8,8 @@ This page is for contributors and extension authors. Installing the plugin does 
 
 Use JDK 25 and Node.js/npm. The first build downloads dependencies.
 
+Set `lcVersion`, `paperVersion`, `javaRelease` and `releaseRepository` (GitHub `owner/repository`) in `gradle.properties`. The plugin descriptors, module download URLs, native development bundles and installation notes use these settings. Test native API compatibility when changing Paper versions. Configure the web address and port under `web` in `config.yml` and edit the panel name and logo in the UI.
+
 ```bash
 cd web-ui
 npm ci

@@ -286,16 +286,7 @@ public final class LunarCorePlugin extends JavaPlugin implements LunarBorealAPI 
         if (webServer == null || !webServer.isRunning()) {
             return messages.raw("core.web-offline");
         }
-        String publicUrl = getConfig().getString("web.public-url", "");
-        if (publicUrl != null && !publicUrl.isBlank()) return publicUrl;
-        String host = getConfig().getString("web.host", "0.0.0.0");
-        if (host == null || host.isBlank() || host.equals("0.0.0.0") || host.equals("::")) {
-            String ip = Bukkit.getIp();
-            host = ip == null || ip.isBlank() ? "服务器IP" : ip;
-        }
-        String scheme = getConfig().getBoolean("web.https.enabled", false) ? "https" : "http";
-        String base = getConfig().getString("web.base-path", "");
-        return scheme + "://" + host + ":" + webServer.port() + (base == null ? "" : base);
+        return webServer.url();
     }
 
     // ================================================================== LunarBorealAPI

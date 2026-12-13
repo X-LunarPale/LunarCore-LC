@@ -277,7 +277,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); window.removeEvent
     <div class="generator-status" role="status">
       <Icon :name="snapshot?.supported && verified ? 'circle-check' : 'circle-alert'" :size="16" />
       <strong>{{ t(snapshot?.supported && verified ? '原生生成器可用' : loading ? '正在读取状态…' : '生成器状态待核对') }}</strong>
-      <span v-if="snapshot">{{ snapshot.upstream?.name || 'Tectonic' }} {{ snapshot.upstream?.version }} / Paper {{ snapshot.gameVersion }}</span>
+      <span v-if="snapshot">{{ snapshot.upstream.name }} {{ snapshot.upstream.version }} / Paper {{ snapshot.gameVersion }}</span>
       <span v-if="snapshot?.busy" class="working">{{ t('正在生成世界') }}</span>
     </div>
     <p v-if="error" class="feedback failure" role="alert">{{ error }}</p>

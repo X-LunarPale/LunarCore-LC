@@ -62,6 +62,10 @@ final class CoreApi {
         this.branding = new BrandingManager(plugin.getDataFolder().toPath());
     }
 
+    String panelName() {
+        return branding.name();
+    }
+
     private static LunarBorealAPI api() {
         return LC.get();
     }

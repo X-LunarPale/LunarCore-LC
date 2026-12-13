@@ -57,7 +57,7 @@ public final class TerrainModule extends LcModule implements Listener {
             initializationError = "无法读取地形世界登记，写入已禁用：" + message(e);
             logger().log(Level.SEVERE, initializationError, e);
         }
-        if (api().isPaper() && Bukkit.getMinecraftVersion().equals("26.4")) {
+        if (api().isPaper()) {
             try {
                 bridge = new NativeTectonicBridge();
                 var heights = new java.util.LinkedHashSet<>(TerrainHeight.DEFAULTS);
@@ -72,7 +72,7 @@ public final class TerrainModule extends LcModule implements Listener {
                 closeBridge();
             }
         } else {
-            initializationError = "原生地形生成器需要 Paper 26.4";
+            initializationError = "原生地形生成器需要兼容的 Paper 服务端";
         }
         new TerrainWeb(this).register();
         registerListener(this);

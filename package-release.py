@@ -127,8 +127,6 @@ def main():
     with zipfile.ZipFile(source, "w") as archive:
         for path in paths:
             legacy.add_file(archive, path, "LunarCore/" + path.relative_to(ROOT).as_posix())
-        manifest = {p.relative_to(ROOT).as_posix(): legacy.digest(p) for p in paths}
-        legacy.add_bytes(archive, "SOURCE-SHA256.json", (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     assets.append(source)
     bundle = output / f"LunarCore-{version}.zip"
     with zipfile.ZipFile(bundle, "w") as archive:
@@ -145,7 +143,7 @@ def main():
                 legacy.add_file(archive, path, f"docs/{language}/{path.name}")
         legacy.add_bytes(archive, "INSTALL.txt", (
             f"LunarCore 琉月 v{version}\n"
-            "Java 25 / Paper 26.4\n"
+            f"Java {legacy.java_release()} / Paper {catalog['minecraft']}\n"
             "核心 JAR 放入 plugins/。附加模块按需放入 plugins/LunarCore/modules/。\n"
             "结构美化：另行下载 LunarCoreStructures.jar 放入 plugins/；lc-structures-web.jar 放入 LunarCore/modules/。\n"
             "地形模块另需启动参数 -javaagent:LC-Terrain-Agent.jar，见 terrain-setup/。\n"
@@ -160,11 +158,8 @@ def main():
         with zipfile.ZipFile(path) as archive:
             if archive.testzip() is not None:
                 raise ValueError(f"Invalid ZIP: {path.name}")
-    checksums = {p.name: legacy.digest(p) for p in assets}
-    (output / "SHA256SUMS.txt").write_text(
-        "".join(f"{value}  {name}\n" for name, value in sorted(checksums.items())), encoding="utf-8")
-    print(json.dumps({"version": version, "source_files": len(paths), "assets": len(assets) + 1,
-                      "output": str(output), "sha256": checksums}, indent=2))
+    print(json.dumps({"version": version, "source_files": len(paths), "assets": len(assets),
+                      "output": str(output)}, indent=2))
 
 
 if __name__ == "__main__":

@@ -34,11 +34,10 @@ import java.util.jar.JarFile;
 /** Downloads are staged; file changes are applied before modules load. */
 public final class ModuleMarket implements AutoCloseable {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final String REPOSITORY = "https://github.com/X-LunarPale/LunarCore-LC";
     public record Entry(String id, String name, String nameEn, String description, String descriptionEn,
                         String category, String icon, List<String> depends, String version,
                         String asset, String sha256, long size) {}
-    private record Catalog(String version, List<Entry> modules) {}
+    private record Catalog(String version, String repository, List<Entry> modules) {}
     private record Installed(String id, String version, List<String> depends, String file) {}
     record Change(String id, String file, String asset, String sha256, boolean existed) {}
     record Plan(String version, List<Change> changes) {}
@@ -62,7 +61,12 @@ public final class ModuleMarket implements AutoCloseable {
     private boolean closed;
 
     public ModuleMarket(Path data, String version) throws IOException {
-        this(data, version, readCatalog(version), null);
+        this(data, version, readCatalog(version));
+    }
+
+    private ModuleMarket(Path data, String version, Catalog catalog) throws IOException {
+        this(data, version, catalog.modules(), null);
+        this.repository = catalog.repository();
     }
 
     ModuleMarket(Path data, String version, List<Entry> entries, Downloader downloader) throws IOException {
@@ -86,13 +90,17 @@ public final class ModuleMarket implements AutoCloseable {
         this.downloader = downloader == null ? this::download : downloader;
     }
 
-    private static List<Entry> readCatalog(String version) throws IOException {
+    private String repository;
+
+    private static Catalog readCatalog(String version) throws IOException {
         try (InputStream input = ModuleMarket.class.getResourceAsStream("/module-market.json")) {
             if (input == null) throw new IOException("缺少模块目录 / Module catalog missing");
             Catalog catalog = JSON.fromJson(new InputStreamReader(input, StandardCharsets.UTF_8), Catalog.class);
             if (catalog == null || !version.equals(catalog.version()) || catalog.modules() == null)
                 throw new IOException("模块目录版本不符 / Module catalog version mismatch");
-            return catalog.modules();
+            if (catalog.repository() == null || !catalog.repository().matches("[\\w.-]+/[\\w.-]+"))
+                throw new IOException("模块仓库无效 / Invalid module repository");
+            return catalog;
         }
     }
 
@@ -385,12 +393,12 @@ public final class ModuleMarket implements AutoCloseable {
         throw new IOException("下载跳转过多 / Too many download redirects");
     }
 
-    static URI downloadUri(Entry entry) {
-        return URI.create(REPOSITORY + "/releases/download/v" + entry.version() + "/" + entry.asset());
+    static URI downloadUri(String repository, Entry entry) {
+        return URI.create("https://github.com/" + repository + "/releases/download/v" + entry.version() + "/" + entry.asset());
     }
 
     private byte[] download(Entry entry) throws Exception {
-        return fetch(downloadUri(entry), "application/octet-stream", (int) entry.size());
+        return fetch(downloadUri(repository, entry), "application/octet-stream", (int) entry.size());
     }
 
     @Override public synchronized void close() {

@@ -6,9 +6,16 @@ plugins {
 }
 
 val lcVersion: String by project
+val paperVersion: String by project
+val javaRelease = providers.gradleProperty("javaRelease").get().toInt()
+val releaseRepository: String by project
+val minecraftVersion = paperVersion.substringBefore(".build.")
+val nativeJarName = "paper-$minecraftVersion.jar"
+require(releaseRepository.matches(Regex("""[\w.-]+/[\w.-]+"""))) { "Expected releaseRepository=owner/repository" }
+extra["minecraftVersion"] = minecraftVersion
+extra["paperDevBundle"] = "io.papermc.paper:dev-bundle:$paperVersion@zip"
 
-// 固定 Paper 26.4 构建；运行时库由 plugin.yml libraries 从 Maven Central 加载
-extra["paperApi"] = "io.papermc.paper:paper-api:26.4.build.64-alpha"
+extra["paperApi"] = "io.papermc.paper:paper-api:$paperVersion"
 extra["vaultApi"] = "com.github.MilkBowl:VaultAPI:1.7.1"
 extra["javalin"] = "io.javalin:javalin:6.7.0"
 extra["hikari"] = "com.zaxxer:HikariCP:7.1.0"
@@ -22,8 +29,8 @@ extra["bcrypt"] = "at.favre.lib:bcrypt:0.10.2"
 val localPaperHome = providers.gradleProperty("lc.paperServerHome").orNull
 if (localPaperHome != null) {
     val home = file(localPaperHome)
-    val nativeJar = home.resolve("versions/26.4/paper-26.4.jar")
-    require(nativeJar.isFile) { "Expected bootstrapped Paper 26.4 at $nativeJar" }
+    val nativeJar = home.resolve("versions/$minecraftVersion/$nativeJarName")
+    require(nativeJar.isFile) { "Expected bootstrapped Paper $minecraftVersion at $nativeJar" }
     val hash = MessageDigest.getInstance("SHA-256").digest(nativeJar.readBytes())
         .joinToString("") { "%02x".format(it) }
     val entries = home.listFiles().orEmpty().filter { it.isFile && it.extension == "jar" }.firstNotNullOfOrNull { jar ->
@@ -77,18 +84,19 @@ subprojects {
     apply(plugin = "java")
 
     java {
-        toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+        toolchain.languageVersion.set(JavaLanguageVersion.of(javaRelease))
     }
 
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
-        options.release.set(25)
+        options.release.set(javaRelease)
         options.compilerArgs.add("-parameters")
     }
 
     tasks.withType<ProcessResources>().configureEach {
         filteringCharset = "UTF-8"
-        val props = mapOf("version" to project.version.toString())
+        val props = mapOf("version" to project.version.toString(),
+            "minecraftVersion" to minecraftVersion, "releaseRepository" to releaseRepository)
         inputs.properties(props)
         filesMatching(listOf("plugin.yml", "paper-plugin.yml", "module.yml")) {
             expand(props)
@@ -99,7 +107,7 @@ subprojects {
         if (localPaperHome != null) {
             val native = rootProject.extra["lcLocalNativeClasspath"] as FileCollection
             val localApi = if (project.name in setOf("lc-terrain", "terrain-agent", "lc-performance"))
-                native else native.filter { it.name != "paper-26.4.jar" }
+                native else native.filter { it.name != nativeJarName }
             "compileOnly"(localApi)
             "testImplementation"(localApi)
             "compileOnly"("org.jetbrains:annotations:26.0.2")

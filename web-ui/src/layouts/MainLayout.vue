@@ -7,7 +7,7 @@ import AppearanceControls from '../components/AppearanceControls.vue'
 import GlassSurface from '../components/GlassSurface.vue'
 import { useAuth } from '../stores/auth'
 import { useApp } from '../stores/app'
-import { socket, url } from '../api'
+import { socket } from '../api'
 import { t } from '../i18n'
 import { buildNavigation } from '../utils/navigation'
 
@@ -15,8 +15,6 @@ const auth = useAuth()
 const app = useApp()
 const route = useRoute()
 const router = useRouter()
-const logo = computed(() => url(app.info?.logoUrl || '/favicon.svg'))
-const brandName = computed(() => app.info?.brand || 'LunarCore 琉月')
 const wsOnline = ref(false)
 const mobileViewport = window.matchMedia('(max-width: 899px)')
 const narrow = ref(mobileViewport.matches)
@@ -335,9 +333,9 @@ onUnmounted(() => {
       @touchstart.passive="startSwipe" @touchmove.passive="moveSwipe" @touchend="endSwipe" @touchcancel="cancelSwipe">
       <GlassSurface v-if="app.liquidGlassEnabled && (!narrow || mobileOpen)" />
       <div class="sidebar-heading">
-        <button v-if="!collapsed" type="button" class="brand" :aria-label="t('返回仪表盘')" :title="brandName" @click="onSelect('/')">
-          <img :src="logo" class="brand-logo" alt="" />
-          <span class="brand-name">{{ brandName }}</span>
+        <button v-if="!collapsed" type="button" class="brand" :aria-label="t('返回仪表盘')" :title="app.brandName" @click="onSelect('/')">
+          <img :src="app.logo" class="brand-logo" alt="" />
+          <span class="brand-name">{{ app.brandName }}</span>
         </button>
         <button ref="sidebarToggle" type="button" class="lc-icon-button" :aria-label="collapseLabel" :title="collapseLabel" :aria-expanded="!collapsed" aria-controls="primary-navigation" @click="toggleMenu">
           <Icon v-if="narrow" name="x" :size="17" />
@@ -396,8 +394,8 @@ onUnmounted(() => {
           <button type="button" :disabled="menuLoading" @click="refreshPanels(true)"><Icon name="refresh-cw" :size="13" />{{ t('重试') }}</button>
         </div>
       </nav>
-      <div v-if="!collapsed" class="sidebar-foot">
-        <Icon name="moon" :size="16" /> LunarCore
+      <div v-if="!collapsed && app.info?.version" class="sidebar-foot">
+        <Icon name="moon" :size="16" /> {{ app.info.version }}
       </div>
     </aside>
     <div class="app-body" :inert="narrow && mobileOpen || undefined">

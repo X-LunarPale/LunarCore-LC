@@ -86,8 +86,8 @@ export function validSeed(value) {
 export function parseStatus(value) {
   if (!record(value) || value.ok === false || typeof value.supported !== 'boolean' || !Array.isArray(value.worlds) ||
       !Array.isArray(value.presets) || typeof value.busy !== 'boolean' || typeof value.error !== 'string' ||
-      typeof value.gameVersion !== 'string' || !value.gameVersion.trim() || value.supported && value.gameVersion !== '26.4' ||
-      !record(value.upstream) || value.upstream.name !== 'Tectonic' || value.upstream.version !== '3.0.29' || value.upstream.license !== 'MIT') {
+      typeof value.gameVersion !== 'string' || !value.gameVersion.trim() ||
+      !record(value.upstream) || ['name', 'version', 'license'].some(key => typeof value.upstream[key] !== 'string' || !value.upstream[key].trim())) {
     throw new Error(typeof value?.error === 'string' && value.error ? value.error : '地形状态接口返回格式错误')
   }
   const heights = value.heights === undefined ? [384, 640, 1024] : value.heights

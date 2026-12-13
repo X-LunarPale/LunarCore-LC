@@ -77,7 +77,7 @@ router.beforeEach(async (to) => {
 })
 
 export function updateTitle(route) {
-  const brand = useApp().info?.brand || 'LunarCore 琉月'
+  const brand = useApp().brandName
   document.title = (route.meta.title ? t(route.meta.title) + ' - ' : '') + brand
 }
 router.afterEach(updateTitle)

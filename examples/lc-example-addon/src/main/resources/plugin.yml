@@ -1,7 +1,7 @@
 name: LcExampleAddon
 version: '${version}'
 main: com.lunarboreal.example.addon.ExampleAddonPlugin
-api-version: '26.4'
+api-version: '${minecraftVersion}'
 description: LunarCore 扩展示例（命令 / 服务 / 变量 / Web 面板 / 自定义页面 / WebSocket 推送）
 authors: [琉月]
 # 硬依赖 LunarCore：保证本插件在 LunarCore 之后加载，且能访问其 API 类

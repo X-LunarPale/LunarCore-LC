@@ -57,7 +57,6 @@ Replace older files instead of keeping duplicate JARs. Removal can keep settings
 - [Core](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar)
 - [All optional modules](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-modules-1.0.0.zip)
 - [Corresponding source](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0-source.zip)
-- [Checksums](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/SHA256SUMS.txt)
 
 Multiverse and PlayerTitle management integrations are standalone plugins for `plugins/` and need their respective third-party plugins. See [Modules](../docs/en-US/MODULES.md).
 

@@ -56,6 +56,16 @@ test('status parser accepts the actual backend contract and leaves the source un
   assert.equal(parseStatus(source).error, 'Unsupported server')
 })
 
+test('terrain availability follows the server across game and generator upgrades', () => {
+  const status = fixture()
+  status.gameVersion = 'next-release'
+  status.upstream.version = 'next-generator'
+  for (const supported of [true, false]) {
+    status.supported = supported
+    assert.deepEqual(parseStatus(status), status)
+  }
+})
+
 test('existing terrain worlds retain their saved namespace', () => {
   const source = fixture()
   source.worlds[0].namespace = 'l' + 'br_terrain'
@@ -100,8 +110,15 @@ test('status rejects lossy seeds, mismatched heights and invalid world rows', ()
 })
 
 test('status rejects incomplete metadata and duplicate or malformed presets', () => {
-  for (const patch of [{ gameVersion: 26.4 }, { gameVersion: '26.3' }, { gameVersion: '1.21' }, { supported: 'true' }, { busy: null }, { error: undefined }, { upstream: null }, { upstream: { name: 'Tectonic', version: '3.0.28', license: 'MIT' } }]) {
+  for (const patch of [{ gameVersion: 26.4 }, { gameVersion: '  ' }, { supported: 'true' }, { busy: null }, { error: undefined }, { upstream: null }]) {
     assert.throws(() => parseStatus({ ...fixture(), ...patch }))
+  }
+  for (const field of ['name', 'version', 'license']) {
+    for (const invalid of [undefined, 123, '  ']) {
+      const source = fixture()
+      source.upstream[field] = invalid
+      assert.throws(() => parseStatus(source))
+    }
   }
   const duplicate = fixture()
   duplicate.presets.push({ ...duplicate.presets[0] })

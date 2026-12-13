@@ -89,9 +89,8 @@ public final class NativeTectonicBridge implements Listener {
     public void initialize(Collection<TerrainHeight> heights) throws Exception {
         requireMainThread();
         var build = ServerBuildInfo.buildInfo();
-        if (!build.minecraftVersionId().equals("26.4")
-                || !build.brandId().equals(ServerBuildInfo.BRAND_PAPER_ID)) {
-            throw new IllegalStateException("Native Tectonic requires Paper 26.4");
+        if (!build.isBrandCompatible(ServerBuildInfo.BRAND_PAPER_ID)) {
+            throw new IllegalStateException("Native Tectonic requires a Paper-compatible server");
         }
         requireNativeLayout();
         TerrainBlendingHooks.install();
@@ -165,7 +164,7 @@ public final class NativeTectonicBridge implements Listener {
             ChunkGenerator.class.getDeclaredField("generationSettingsGetter");
             ChunkGenerator.class.getDeclaredField("featuresPerStep");
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Paper 26.4 native terrain API is incompatible", e);
+            throw new IllegalStateException("Incompatible native terrain API on " + Bukkit.getVersion(), e);
         }
     }
 

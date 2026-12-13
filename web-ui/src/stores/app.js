@@ -1,7 +1,11 @@
 import { defineStore } from 'pinia'
-import { api } from '../api'
+import { api, url } from '../api'
 import { t } from '../i18n.js'
 import { evaluateMotionPolicy } from '../utils/motion-policy.js'
+
+// Capture the initial page defaults before navigation or a branding update changes them.
+const defaultBrand = document.title
+const defaultLogo = document.querySelector('link[rel="icon"]').href
 
 export const useApp = defineStore('app', {
   state: () => ({
@@ -17,6 +21,12 @@ export const useApp = defineStore('app', {
     info: null
   }),
   getters: {
+    brandName: state => typeof state.info?.brand === 'string' && state.info.brand.trim() || defaultBrand,
+    logo: state => {
+      const path = state.info?.logoUrl
+      return typeof path === 'string' && /^\/[^/\\]/.test(path) ? new URL(url(path), document.baseURI).href : defaultLogo
+    },
+    hasCustomLogo() { return this.logo !== defaultLogo },
     effectsAvailable: (state) => state.info?.webUiEffects === true,
     liquidGlassEnabled: (state) => state.info?.webUiEffects === true && state.liquidGlass && state.heavyEffectsAllowed,
     fullMotionEnabled: (state) => state.info?.webUiEffects === true && state.fullMotion && state.heavyEffectsAllowed && !state.reducedMotion

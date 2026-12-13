@@ -30,7 +30,7 @@ record WebConfig(
         if (c == null) c = new YamlConfiguration();
         return new WebConfig(
                 c.getBoolean("enabled", true),
-                c.getString("host", "0.0.0.0"),
+                c.getString("host", "127.0.0.1"),
                 c.getInt("port", 8765),
                 normalizeBasePath(c.getString("base-path", "")),
                 c.getString("public-url", ""),

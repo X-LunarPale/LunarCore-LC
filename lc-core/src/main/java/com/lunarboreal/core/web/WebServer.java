@@ -222,7 +222,7 @@ public class WebServer implements WebRegistry {
         File file = new File(plugin.getDataFolder(), PASSWORD_FILE);
         boolean saved = false;
         try {
-            java.nio.file.Files.writeString(file.toPath(), BrandingManager.DEFAULT_NAME + " Web 面板管理员账号\n地址：" + url()
+            java.nio.file.Files.writeString(file.toPath(), coreApi.panelName() + " Web 面板管理员账号\n地址：" + url()
                     + "\n账号：" + user + "\n密码：" + password + "\n生成时间：" + new java.util.Date()
                     + "\n\n请登录后立即修改密码，并删除本文件！\n", StandardCharsets.UTF_8);
             saved = true;
@@ -241,7 +241,7 @@ public class WebServer implements WebRegistry {
         log.warning(line);
     }
 
-    String url() {
+    public String url() {
         WebConfig cfg = config;
         if (cfg == null) cfg = WebConfig.from(plugin.getConfig());
         if (cfg.publicUrl() != null && !cfg.publicUrl().isBlank()) return cfg.publicUrl();
@@ -430,8 +430,9 @@ public class WebServer implements WebRegistry {
         String base = config == null ? "" : config.basePath();
         String html;
         if (index == null) {
-            html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>LunarCore</title></head>"
-                    + "<body style=\"font-family:sans-serif;padding:40px\"><h2>" + BrandingManager.DEFAULT_NAME + "</h2>"
+            String title = coreApi.panelName().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>" + title + "</title></head>"
+                    + "<body style=\"font-family:sans-serif;padding:40px\"><h2>" + title + "</h2>"
                     + "<p>Web 前端未打包进插件（缺少 web/index.html）。请先在 web-ui 目录执行 npm ci && npm run build 后重新构建插件。</p>"
                     + "<p>API 仍可用：<code>" + base + "/api/auth/info</code></p></body></html>";
         } else {
@@ -602,7 +603,7 @@ public class WebServer implements WebRegistry {
     @Override
     public int port() {
         WebConfig cfg = config;
-        return cfg != null ? cfg.port() : plugin.getConfig().getInt("web.port", 8765);
+        return cfg != null ? cfg.port() : WebConfig.from(plugin.getConfig()).port();
     }
 
     private static String checkNamespace(String namespace) {

@@ -269,7 +269,7 @@ html.dark :is(.el-button--primary, .el-button--success, .el-button--warning, .el
 .el-form .el-form-item__label { color: var(--lc-text); }
 .el-form .el-input__wrapper, .el-form .el-textarea__inner, .el-form .el-select__wrapper { background: var(--el-fill-color-extra-light); }
 .el-form .el-input__wrapper.is-focus, .el-form .el-textarea__inner:focus { background: var(--lc-surface); }
-.el-empty .el-empty__image { background: url('/favicon.svg') center / contain no-repeat; max-width: 48px; aspect-ratio: 1; }
+.el-empty .el-empty__image { background: var(--lc-brand-logo) center / contain no-repeat; max-width: 48px; aspect-ratio: 1; }
 .el-empty .el-empty__image > svg { visibility: hidden; }
 .el-switch__input:focus-visible ~ .el-switch__core, .el-radio__original:focus-visible + .el-radio__inner, .el-checkbox input:focus-visible + .el-checkbox__inner { outline-color: var(--lc-focus-ink); }
 .el-empty { padding: 36px 0; }

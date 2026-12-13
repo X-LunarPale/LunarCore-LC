@@ -6,7 +6,6 @@ import AppearanceControls from '../components/AppearanceControls.vue'
 import GlassSurface from '../components/GlassSurface.vue'
 import { useAuth } from '../stores/auth'
 import { useApp } from '../stores/app'
-import { url } from '../api'
 import { t } from '../i18n'
 import { loginDestination } from '../utils/login-destination'
 
@@ -14,8 +13,6 @@ const auth = useAuth()
 const app = useApp()
 const router = useRouter()
 const route = useRoute()
-const logo = computed(() => url(app.info?.logoUrl || '/favicon.svg'))
-const brandName = computed(() => app.info?.brand || 'LunarCore 琉月')
 const mode = ref('password')
 const loading = ref(false)
 const challenge = ref('')
@@ -109,7 +106,7 @@ async function submit() {
     <main class="login-main">
       <section class="login-form lc-pane-in" data-lc-glass="clear" aria-labelledby="login-title">
         <GlassSurface v-if="app.liquidGlassEnabled" />
-        <h1 id="login-title" class="login-brand"><img :src="logo" alt="" /><span>{{ challenge ? t('两步验证') : brandName }}</span></h1>
+        <h1 id="login-title" class="login-brand"><img :src="app.logo" alt="" /><span>{{ challenge ? t('两步验证') : app.brandName }}</span></h1>
         <p v-if="route.query.expired" class="session-expired" role="status">{{ t('会话已过期，请重新登录。') }}</p>
         <el-segmented v-if="!challenge" v-model="mode" :aria-label="t('登录')" :disabled="loading" :options="[{ label: t('密码'), value: 'password' }, { label: t('游戏验证码'), value: 'game' }]" block class="login-modes" />
         <el-form :disabled="loading" label-position="top" size="large" :aria-describedby="error ? 'login-error' : undefined" @submit.prevent="submit">
