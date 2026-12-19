@@ -86,6 +86,7 @@ const errorView = {
 const lazy = loader => defineAsyncComponent({ loader, loadingComponent: loadingView, errorComponent: errorView, delay: 120 })
 const rtpSchedule = lazy(() => import('../components/teleport/TeleportRtpSchedule.vue'))
 const workspaces = {
+  menu: lazy(() => import('../components/menu/ServerMenu.vue')),
   maintenance: lazy(() => import('../components/maintenance/MaintenanceWorkspace.vue')),
   antixray: lazy(() => import('../components/antixray/AntixrayWorkspace.vue')),
   multiverse: lazy(() => import('../components/multiverse/MultiverseWorkspace.vue')),
@@ -96,6 +97,7 @@ const workspaces = {
 }
 const workspace = computed(() => {
   const namespace = route.params.ns, id = route.params.id
+  if (namespace === 'essentials' && id === 'menu') return workspaces.menu
   if (namespace === 'motd' && id === 'motd') return workspaces.maintenance
   if (namespace === 'antixray') return workspaces.antixray
   if (namespace === 'multiverse' && id === 'worlds') return workspaces.multiverse

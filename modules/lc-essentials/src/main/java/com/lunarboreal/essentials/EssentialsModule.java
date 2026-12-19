@@ -11,6 +11,7 @@ import com.lunarboreal.essentials.data.UserManager;
 import com.lunarboreal.essentials.feature.AfkManager;
 import com.lunarboreal.essentials.feature.EssListener;
 import com.lunarboreal.essentials.feature.KitManager;
+import com.lunarboreal.essentials.feature.ServerMenu;
 import com.lunarboreal.essentials.feature.VanishManager;
 import com.lunarboreal.essentials.feature.WorthManager;
 import com.lunarboreal.essentials.web.EssWeb;
@@ -36,6 +37,7 @@ public final class EssentialsModule extends LcModule {
     private VanishManager vanish;
     private KitManager kits;
     private WorthManager worth;
+    private ServerMenu menu;
     private final Set<String> registered = new HashSet<>();
 
     @Override
@@ -46,6 +48,7 @@ public final class EssentialsModule extends LcModule {
         vanish = new VanishManager(this);
         kits = new KitManager(this);
         worth = new WorthManager(this);
+        menu = new ServerMenu(this);
         kits.load();
         worth.load();
 
@@ -67,6 +70,7 @@ public final class EssentialsModule extends LcModule {
         });
 
         registerListener(new EssListener(this));
+        registerListener(menu);
         afk.start();
 
         PlayerCommands.register(this);
@@ -74,6 +78,8 @@ public final class EssentialsModule extends LcModule {
         WorldCommands.register(this);
         InfoCommands.register(this);
         KitCommands.register(this);
+        reg(cmd("menu", "menu", new String[]{"cd"}, (sender, label, args) -> menu.open(self(sender)))
+                .tab((sender, args) -> List.of()));
 
         int saveInterval = Math.max(30, config().getInt("data.save-interval-seconds", 120));
         runTaskTimer(users::flushDirtyAsync, saveInterval * 20L, saveInterval * 20L);
@@ -109,7 +115,7 @@ public final class EssentialsModule extends LcModule {
         // 普通玩家默认拥有的权限（可在 config.yml default-permissions 中调整）
         List<String> defaults = config().getStringList("default-permissions");
         defaultPermissions(defaults.toArray(new String[0]));
-        defaultPermissions("lc.essentials.enderchest");
+        defaultPermissions("lc.essentials.enderchest", "lc.essentials.menu");
     }
 
     private String bool(boolean b) {
@@ -118,6 +124,7 @@ public final class EssentialsModule extends LcModule {
 
     @Override
     public void onDisable() {
+        if (menu != null) menu.close();
         if (vanish != null) vanish.showAllOnDisable();
         if (afk != null) afk.stop();
         if (users != null) users.saveAllBlocking();
@@ -129,6 +136,7 @@ public final class EssentialsModule extends LcModule {
     @Override
     public void onReload() {
         reloadConfig();
+        menu.reload();
         kits.load();
         worth.load();
     }
@@ -250,6 +258,8 @@ public final class EssentialsModule extends LcModule {
     public KitManager kits() { return kits; }
 
     public WorthManager worth() { return worth; }
+
+    public ServerMenu menu() { return menu; }
 
     public UserData data(Player p) {
         return users.get(p.getUniqueId());

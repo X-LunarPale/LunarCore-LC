@@ -13,12 +13,17 @@ final class AuthCommands {
     static void register(QQAuthModule m) {
         command(m,"login", "l"); command(m,"register","reg"); command(m,"changepassword","changepass");
         command(m,"unregister"); command(m,"logout"); command(m,"unbind"); command(m,"qqauthreset");
-        command(m,"qqauth");
+        command(m,"qqauth"); command(m,"auth");
+    }
+    static boolean guiCommand(String raw) {
+        return raw.strip().matches("(?i)auth\\s+gui");
     }
     private static void command(QQAuthModule m, String name, String... aliases) {
         m.registerCommand(new LcCommand(name, null, aliases) {
             @Override public void execute(CommandSender sender, String label, String[] args) { AuthCommands.execute(m,sender,name,args); }
-            @Override public List<String> tabComplete(CommandSender s,String alias,String[] args) { return List.of(); }
+            @Override public List<String> tabComplete(CommandSender s,String alias,String[] args) {
+                return name.equals("auth") && args.length == 1 ? List.of("gui") : List.of();
+            }
         });
     }
     static void execute(QQAuthModule m, CommandSender sender, String label, String[] args) {
@@ -32,13 +37,24 @@ final class AuthCommands {
         UUID id=p.getUniqueId(); String name=p.getName(),ip=m.ip(p);
         if (m.safetyBlocked(id, name)) { p.sendMessage(m.componentMsg("login.recovery-pending")); return; }
         boolean logged=m.authenticated(p);
+        if (label.equals("auth")) {
+            if (args.length == 1 && args[0].equalsIgnoreCase("gui")) m.dialogs.enable(p);
+            else p.sendMessage(m.componentMsg("dialog.restore"));
+            return;
+        }
         if (Set.of("changepassword","changepass","unregister","logout","unbind").contains(label) && !logged) {
             p.sendMessage(m.componentMsg("command.login-required")); return;
         }
         if (Set.of("changepassword", "changepass", "qqauthreset", "unregister", "unbind").contains(label) && !m.bound.contains(id)) {
             p.sendMessage(m.componentMsg("command.binding-required")); return;
         }
-        if (label.equals("logout")) { m.auth.logout(id); m.granted.remove(id, p); m.movement.update(p, true); m.joined.put(id,System.currentTimeMillis()); p.sendMessage(m.componentMsg("command.logged-out")); return; }
+        if (label.equals("logout")) {
+            m.auth.logout(id); m.granted.remove(id, p); m.movement.update(p, true);
+            m.joined.put(id,System.currentTimeMillis());
+            p.sendMessage(m.componentMsg("command.logged-out"));
+            m.dialogs.prompt(p);
+            return;
+        }
         String usage = m.msg(switch(label) {
             case "register","reg" -> "usage.register";
             case "login","l" -> "usage.login";
@@ -95,6 +111,7 @@ final class AuthCommands {
                             if (Bukkit.getPlayer(id) == p && p.isOnline() && m.bindingAllowed(id)
                                     && !m.safetyBlocked(id, name) && m.authenticationEpoch(id) == authenticationEpoch) {
                                  m.granted.put(id, p);
+                                 m.dialogs.succeeded(p);
                                  m.movement.update(p, !m.authenticated(p));
                                  m.remindBinding(p);
                              }
@@ -104,6 +121,8 @@ final class AuthCommands {
                     m.audit(name,label,"账号认证操作（不记录密码）");
                     if(Set.of("changepassword","changepass","unregister").contains(label)) m.kick(id,m.msg("kick.account-updated"));
                 }
+                if (result != AuthService.Result.SUCCESS && Set.of("login", "l", "register", "reg").contains(label))
+                    m.sync(() -> m.dialogs.retry(p, reply));
                 respond(m,id,reply);
             } catch(Exception ex) {
                 m.logger().warning("账号操作未完成："+ex.getClass().getSimpleName());

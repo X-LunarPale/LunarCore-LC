@@ -66,6 +66,7 @@ public final class QQAuthModule extends LcModule {
     final Map<UUID, Long> joined = new ConcurrentHashMap<>();
     final Map<UUID, Player> granted = new ConcurrentHashMap<>();
     final Map<UUID, Player> connections = new ConcurrentHashMap<>();
+    final AuthDialog dialogs = new AuthDialog(this);
     private final Map<UUID, Long> authenticationEpochs = new ConcurrentHashMap<>();
     final Set<UUID> bound = ConcurrentHashMap.newKeySet();
     final Map<UUID, LocalDate> reminderDays = new ConcurrentHashMap<>();

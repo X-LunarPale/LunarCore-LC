@@ -1,0 +1,28 @@
+title: "服务器菜单"
+rows: 3
+items:
+  - slot: 11
+    material: COMPASS
+    name: "&b返回主城"
+    lore: "传送到服务器出生点"
+    command: spawn
+  - slot: 12
+    material: RED_BED
+    name: "&e回家"
+    lore: "传送至默认家园"
+    command: home
+  - slot: 13
+    material: ENDER_PEARL
+    name: "&a随机传送"
+    lore: "前往新的探索地点"
+    command: rtp
+  - slot: 14
+    material: WRITABLE_BOOK
+    name: "&6每日签到"
+    lore: "查看今日签到"
+    command: signin
+  - slot: 15
+    material: ENDER_CHEST
+    name: "&d末影箱"
+    lore: "打开个人末影箱"
+    command: enderchest
