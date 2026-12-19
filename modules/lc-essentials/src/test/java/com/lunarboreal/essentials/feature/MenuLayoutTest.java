@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,6 +19,9 @@ class MenuLayoutTest {
             assertEquals(3, layout.rows());
             assertEquals(List.of("spawn", "home", "rtp", "signin", "enderchest"),
                     layout.items().stream().map(MenuLayout.Button::command).toList());
+            assertTrue(layout.placeholder().enabled());
+            assertEquals("GRAY_STAINED_GLASS_PANE", layout.placeholder().material());
+            assertTrue(layout.submenus().isEmpty());
             var saved = new YamlConfiguration();
             saved.loadFromString(layout.yaml().saveToString());
             assertEquals(layout, MenuLayout.parse(saved.getValues(false), material -> true));
@@ -25,7 +29,11 @@ class MenuLayoutTest {
     }
 
     private MenuLayout layout(Object rows, Object... items) {
-        return MenuLayout.parse(Map.of("rows", rows, "title", "Menu", "items", List.of(items)), "CHEST"::equals);
+        return MenuLayout.parse(Map.of("rows", rows, "title", "Menu", "items", List.of(items)),
+                Set.of("CHEST", "ARROW", "GRAY_STAINED_GLASS_PANE")::contains);
+    }
+    private boolean validMaterial(String value) {
+        return Set.of("CHEST", "ARROW", "GRAY_STAINED_GLASS_PANE").contains(value);
     }
 
     @Test void validatesSlotsItemsAndSinglePlayerCommands() {
@@ -38,5 +46,44 @@ class MenuLayoutTest {
         assertThrows(IllegalArgumentException.class, () -> layout(1, Map.of("slot", 0, "name", "a", "material", "AIR")));
         assertThrows(IllegalArgumentException.class, () -> layout(1, Map.of("slot", 0, "name", "a",
                 "material", "CHEST", "command", "/spawn\nother")));
+    }
+
+    @Test void secondLevelMenusAndNavigationSurviveSaveAndReload() throws Exception {
+        var child = Map.of("id", "travel", "title", "旅行", "rows", 1, "items", List.of(
+                Map.of("slot", 0, "material", "CHEST", "name", "回家", "command", "home")));
+        var root = MenuLayout.parse(Map.of("title", "Menu", "rows", 1, "items", List.of(
+                Map.of("slot", 0, "material", "CHEST", "name", "传送", "submenu", "travel")),
+                "submenus", List.of(child),
+                "placeholder", Map.of("enabled", true, "material", "CHEST", "name", " "),
+                "backButton", Map.of("material", "CHEST", "name", "Back")),
+                Set.of("CHEST", "ARROW", "GRAY_STAINED_GLASS_PANE")::contains);
+        assertEquals("travel", root.items().getFirst().submenu());
+        assertEquals("home", root.submenus().getFirst().items().getFirst().command());
+
+        var saved = new YamlConfiguration();
+        saved.loadFromString(root.yaml().saveToString());
+        assertEquals(root, MenuLayout.parse(saved.getValues(false),
+                Set.of("CHEST", "ARROW", "GRAY_STAINED_GLASS_PANE")::contains));
+    }
+
+    @Test void rejectsBrokenOrRecursiveSubmenusAndReservedBackSlot() {
+        assertThrows(IllegalArgumentException.class, () -> MenuLayout.parse(Map.of("title", "Menu", "rows", 1,
+                "items", List.of(Map.of("slot", 0, "material", "CHEST", "name", "Link", "submenu", "missing"))),
+                this::validMaterial));
+        var recursive = Map.of("id", "child", "title", "Child", "rows", 1, "items",
+                List.of(Map.of("slot", 0, "material", "CHEST", "name", "Link", "submenu", "other")));
+        assertThrows(IllegalArgumentException.class, () -> MenuLayout.parse(
+                Map.of("title", "Menu", "rows", 1, "items", List.of(), "submenus", List.of(recursive)),
+                this::validMaterial));
+        var occupiedBack = Map.of("id", "child", "title", "Child", "rows", 1, "items",
+                List.of(Map.of("slot", 8, "material", "CHEST", "name", "Home", "command", "home")));
+        assertThrows(IllegalArgumentException.class, () -> MenuLayout.parse(
+                Map.of("title", "Menu", "rows", 1, "items", List.of(), "submenus", List.of(occupiedBack)),
+                this::validMaterial));
+        assertThrows(IllegalArgumentException.class, () -> MenuLayout.parse(
+                Map.of("title", "Menu", "rows", 1, "items", List.of(
+                        Map.of("slot", 0, "material", "CHEST", "name", "Both", "command", "home", "submenu", "x")),
+                        "submenus", List.of(Map.of("id", "x", "title", "X", "rows", 1, "items", List.of()))),
+                this::validMaterial));
     }
 }

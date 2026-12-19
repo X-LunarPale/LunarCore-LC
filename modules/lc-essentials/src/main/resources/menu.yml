@@ -1,5 +1,14 @@
 title: "服务器菜单"
 rows: 3
+placeholder:
+  enabled: true
+  material: GRAY_STAINED_GLASS_PANE
+  name: " "
+  lore: ""
+backButton:
+  material: ARROW
+  name: "&e返回主菜单"
+  lore: ""
 items:
   - slot: 11
     material: COMPASS
@@ -26,3 +35,4 @@ items:
     name: "&d末影箱"
     lore: "打开个人末影箱"
     command: enderchest
+submenus: []

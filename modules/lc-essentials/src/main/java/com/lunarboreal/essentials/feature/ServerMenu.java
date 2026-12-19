@@ -44,7 +44,9 @@ public final class ServerMenu implements Listener {
             layout = MenuLayout.parse(yaml.getValues(false), ServerMenu::isItem);
         } catch (Exception error) {
             module.logger().warning("menu.yml: " + error.getMessage());
-            if (layout == null) layout = new MenuLayout("服务器菜单", 3, List.of());
+            if (layout == null) layout = new MenuLayout("服务器菜单", 3, List.of(),
+                    new MenuLayout.Placeholder(false, "GRAY_STAINED_GLASS_PANE", " ", ""),
+                    new MenuLayout.BackButton("ARROW", "&e返回主菜单", ""), List.of());
         }
     }
 
@@ -77,17 +79,36 @@ public final class ServerMenu implements Listener {
 
     public void open(Player player) {
         MenuLayout current = layout;
-        var menu = new Menu(current);
-        menu.inventory = Bukkit.createInventory(menu, current.rows() * 9, text(current.title()));
-        for (var button : current.items()) {
-            ItemStack stack = new ItemStack(Material.valueOf(button.material()));
-            stack.editMeta(meta -> {
-                meta.displayName(text(button.name()));
-                meta.lore(button.lore().lines().map(this::text).toList());
-            });
-            menu.inventory.setItem(button.slot(), stack);
+        open(player, current, null);
+    }
+
+    private void open(Player player, MenuLayout current, MenuLayout.Submenu submenu) {
+        int rows = submenu == null ? current.rows() : submenu.rows();
+        String title = submenu == null ? current.title() : submenu.title();
+        List<MenuLayout.Button> items = submenu == null ? current.items() : submenu.items();
+        var menu = new Menu(current, submenu == null ? "" : submenu.id(), items);
+        menu.inventory = Bukkit.createInventory(menu, rows * 9, text(title));
+        if (current.placeholder().enabled()) {
+            ItemStack filler = icon(current.placeholder().material(), current.placeholder().name(),
+                    current.placeholder().lore());
+            for (int slot = 0; slot < menu.inventory.getSize(); slot++) menu.inventory.setItem(slot, filler);
+        }
+        for (var button : items) menu.inventory.setItem(button.slot(), icon(button.material(), button.name(), button.lore()));
+        if (submenu != null) {
+            int backSlot = menu.inventory.getSize() - 1;
+            menu.inventory.setItem(backSlot, icon(current.backButton().material(),
+                    current.backButton().name(), current.backButton().lore()));
         }
         player.openInventory(menu.inventory);
+    }
+
+    private ItemStack icon(String material, String name, String lore) {
+        ItemStack stack = new ItemStack(Material.valueOf(material));
+        stack.editMeta(meta -> {
+            meta.displayName(text(name));
+            meta.lore(lore.lines().map(this::text).toList());
+        });
+        return stack;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -96,17 +117,32 @@ public final class ServerMenu implements Listener {
         event.setCancelled(true);
         if (menu.used || !(event.getWhoClicked() instanceof Player player)
                 || event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
-        for (var button : menu.snapshot.items()) {
-            if (event.getRawSlot() != button.slot() || button.command().isEmpty()) continue;
+        for (var button : menu.items) {
+            if (event.getRawSlot() != button.slot()) continue;
+            if (button.command().isEmpty() && button.submenu().isEmpty()) return;
             menu.used = true;
-            // Leave the inventory transaction before switching screens or running a command.
             module.runTask(() -> {
                 if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != menu) return;
-                player.closeInventory();
                 if (layout != menu.snapshot) { open(player); return; }
+                if (!button.submenu().isEmpty()) {
+                    MenuLayout.Submenu submenu = layout.submenus().stream()
+                            .filter(page -> page.id().equals(button.submenu())).findFirst().orElse(null);
+                    if (submenu == null) { open(player); return; }
+                    open(player, layout, submenu);
+                    return;
+                }
+                player.closeInventory();
                 if (player.hasPermission("lc.essentials.menu")) player.chat("/" + button.command());
             });
             return;
+        }
+        if (!menu.submenuId.isEmpty() && event.getRawSlot() == menu.inventory.getSize() - 1) {
+            menu.used = true;
+            module.runTask(() -> {
+                if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != menu) return;
+                if (layout != menu.snapshot) { open(player); return; }
+                open(player);
+            });
         }
     }
 
@@ -122,10 +158,16 @@ public final class ServerMenu implements Listener {
 
     private static final class Menu implements InventoryHolder {
         private final MenuLayout snapshot;
+        private final String submenuId;
+        private final List<MenuLayout.Button> items;
         private Inventory inventory;
         private boolean used;
 
-        Menu(MenuLayout snapshot) { this.snapshot = snapshot; }
+        Menu(MenuLayout snapshot, String submenuId, List<MenuLayout.Button> items) {
+            this.snapshot = snapshot;
+            this.submenuId = submenuId;
+            this.items = items;
+        }
         @Override public Inventory getInventory() { return inventory; }
     }
 }
