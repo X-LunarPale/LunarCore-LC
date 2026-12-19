@@ -71,6 +71,8 @@ public final class EssWeb {
         m.webPermission(MANAGE, "管理基础命令模块（治疗/飞行/模式/礼包/价格/配置）");
 
         m.webRoutes(r -> r
+                .get("/menu", MANAGE, ctx -> ctx.json(m.menu().settings()))
+                .post("/menu", MANAGE, this::saveMenu)
                 .get("/stats", VIEW, this::stats)
                 .get("/players", VIEW, this::players)
                 .post("/players/{uuid}/{action}", MANAGE, this::playerAction)
@@ -118,6 +120,7 @@ public final class EssWeb {
             default -> "其他设置";
         }, e.getValue()));
 
+        m.webPanel(WebPanel.of("menu", "服务器菜单").icon("package").group("玩家").order(21).permission(MANAGE));
         m.webPanel(WebPanel.of("essentials", "基础命令").icon("wrench").group("玩家").order(20).permission(VIEW)
                 .section(new WebPanel.Stats("服务器概况", "stats").refresh(10))
                 .section(new WebPanel.Table("在线玩家状态", "players").rowKey("uuid")
@@ -166,6 +169,16 @@ public final class EssWeb {
                         .rowAction(new WebPanel.Action("delete", "删除", "worth/{item}/delete").permission(MANAGE)
                                 .style("danger").confirm("确定删除该价格？")))
                 .section(form));
+    }
+
+    private void saveMenu(WebContext ctx) throws Exception {
+        try {
+            var menu = m.menu().save(ctx.bodyMap());
+            m.audit(actor(ctx), "menu-save", "rows=" + menu.rows() + ", items=" + menu.items().size());
+            ctx.json(menu);
+        } catch (IllegalArgumentException error) {
+            throw HttpException.badRequest(error.getMessage());
+        }
     }
 
     private String actor(WebContext ctx) {

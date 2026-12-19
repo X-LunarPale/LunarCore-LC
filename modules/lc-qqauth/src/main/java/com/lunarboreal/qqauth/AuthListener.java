@@ -89,10 +89,12 @@ final class AuthListener implements Listener {
         p.sendMessage(module.componentMsg(module.authenticated(p) ? "join.session-restored"
                 : module.bound.contains(p.getUniqueId()) ? "join.instructions" : "join.optional-instructions", "player", p.getName()));
         module.remindBinding(p);
+        if (blocked(p)) module.dialogs.prompt(p);
     }
     @EventHandler public void quit(PlayerQuitEvent e) {
         module.movement.release(e.getPlayer());
         if (module.connections.remove(e.getPlayer().getUniqueId(), e.getPlayer())) {
+            module.dialogs.disconnect(e.getPlayer());
             module.joined.remove(e.getPlayer().getUniqueId());
             module.granted.remove(e.getPlayer().getUniqueId(), e.getPlayer());
             module.reminderDays.remove(e.getPlayer().getUniqueId());
@@ -115,7 +117,8 @@ final class AuthListener implements Listener {
             return;
         }
         if (blocked(e.getPlayer())) {
-            boolean permitted = !label.contains(":") && module.config().getStringList("auth.restrictions.allow-commands").contains(label);
+            boolean permitted = AuthCommands.guiCommand(raw)
+                    || !label.contains(":") && module.config().getStringList("auth.restrictions.allow-commands").contains(label);
             if (!permitted) { e.setCancelled(true); e.getPlayer().sendMessage(module.componentMsg("login.required")); }
         }
     }

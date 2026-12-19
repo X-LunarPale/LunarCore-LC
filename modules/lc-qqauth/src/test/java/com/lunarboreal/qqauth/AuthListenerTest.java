@@ -24,6 +24,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class AuthListenerTest {
     private final QQAuthModule module = new QQAuthModule();
     private final AuthListener listener = new AuthListener(module);
+
+    @Test void onlyGuiModeSwitchMayPassThePreLoginCommandGate() {
+        assertTrue(AuthCommands.guiCommand("auth gui"));
+        assertTrue(AuthCommands.guiCommand("AUTH   Gui "));
+        for (String input : List.of("auth", "auth gui more", "other:auth gui", "menu", "cd", "auth login"))
+            assertFalse(AuthCommands.guiCommand(input));
+        assertTrue(module.plainMsg("dialog.restore").contains("/auth gui"));
+    }
+
+    @Test void dialogPasswordsCanAlsoBeEnteredUsingCommands() {
+        assertTrue(AuthDialog.validInput("a-good-passphrase"));
+        assertFalse(AuthDialog.validInput(null));
+        assertFalse(AuthDialog.validInput(""));
+        assertFalse(AuthDialog.validInput("two words"));
+        assertFalse(AuthDialog.validInput("first\nsecond"));
+        assertFalse(AuthDialog.validInput("x".repeat(73)));
+    }
     private final List<Object> sent = new ArrayList<>();
     private final UUID uuid = UUID.randomUUID();
     private final Player player = proxy(Player.class, (method, args) -> switch (method) {
