@@ -537,6 +537,9 @@ public final class QQAuthModule extends LcModule {
         try { workers.execute(task); return true; }
         catch (RejectedExecutionException ex) { return false; }
     }
+    static void stopWorkers(ThreadPoolExecutor executor) {
+        if (executor != null) executor.shutdownNow();
+    }
     boolean authenticated(Player p) { return ready && !safetyBlocked(p.getUniqueId(), p.getName()) && bindingAllowed(p.getUniqueId()) && granted.get(p.getUniqueId()) == p && auth.isAuthenticated(p.getUniqueId()); }
     String ip(Player p) { return p.getAddress() == null ? "unknown" : p.getAddress().getAddress().getHostAddress(); }
     void sync(Runnable task) { if (active) runTask(() -> { if (active) task.run(); }); }
@@ -550,11 +553,9 @@ public final class QQAuthModule extends LcModule {
         synchronized (this) { active = false; ready = false; epoch++; }
         movement.close();
         if (transport != null) try { transport.close(); } catch (Exception ex) { logger().warning("关闭 QQ 桥接失败"); }
-        if (workers != null) {
-            workers.shutdown();
-            try { if (!workers.awaitTermination(10, TimeUnit.SECONDS)) workers.shutdownNow(); }
-            catch (InterruptedException ex) { workers.shutdownNow(); Thread.currentThread().interrupt(); }
-        }
+        // onDisable runs on the server thread. Stop queued auth work without waiting for
+        // in-flight BCrypt or database operations to finish on this thread.
+        stopWorkers(workers);
         if (bindings != null) bindings.clear();
         busy.clear(); joined.clear(); granted.clear(); connections.clear(); bound.clear();
         reminderDays.clear(); pendingReminders.clear(); reminders = null;
