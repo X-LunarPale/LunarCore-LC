@@ -64,4 +64,4 @@ Multiverse and PlayerTitle management integrations are standalone plugins for `p
 
 Everyone can publish a module: upload its JAR to your public Release, then add its entry under `community/` through a PR or use the Issues form. Provide purpose, supported versions, dependencies, license, source and download links. Run the included catalog checker before submitting.
 
-The official modules above support in-panel installation. Community modules use manual installation. Catalog entries are merged through PRs without a repository access token. Project code uses GPL v3 with third-party licenses retained.
+The official modules above support in-panel installation. Community modules use manual installation. Catalog entries are merged through PRs without a repository access token. The [project license](../LICENSE) specifies where MITNC-1.0 applies and which modules retain GPL v3. Community modules have their own licenses.

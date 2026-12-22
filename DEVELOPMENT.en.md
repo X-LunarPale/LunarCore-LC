@@ -52,7 +52,7 @@ Use LC as the short name, `/lc` as the main command, `%lc_module_key%` for place
 
 `module-market/catalog.json` defines names, descriptions, categories and required modules. The build adds sizes and SHA-256 file checksums. Upload modules from the same package build. Rebuild the core after rebuilding modules; do not mix outputs.
 
-Keep ordinary Bukkit plugins separate from internal modules. Binary releases include corresponding source, build files, GPL v3 and third-party licenses.
+Keep ordinary Bukkit plugins separate from internal modules. Binary releases include corresponding source, build files, [MITNC-1.0](LICENSE), [GPL v3](LICENSE-GPL-3.0) and [third-party notices](THIRD-PARTY-NOTICES.md). Each JAR carries its applicable license in `META-INF/LICENSE`.
 
 Public releases use `X-LunarPale/LunarCore-LC`. The market downloads public Release files directly without an access token. Run `python tools/validate-module-market.py` to check entries and `python tools/test-module-market-validator.py` to test validation behavior. Public snapshots and source archives include current guides, without earlier handoffs or runtime data.
 

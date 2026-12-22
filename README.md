@@ -1,6 +1,6 @@
 <h1 style="text-align:center">LunarCore 琉月核心</h1>
 
-**[v1.0.0 正式版](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)** · Paper 26.4 · Java 25 · GPL v3
+**[v1.0.0 正式版](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)** · Paper 26.4 · Java 25 · [源码许可](#许可)
 
 **注意：本项目绝大多数由AI-Agent创作！已通过插件及其模块装载兼容性人工测试！**
 
@@ -57,4 +57,6 @@ LunarCore 琉月 为 Minecraft 生存服务器提供基础命令和网页管理�
 
 ## 许可
 
-项目代码使用 **GPL-3.0（GPL v3）**，全文见 [LICENSE](LICENSE)。第三方代码保留原作者与许可，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。发布附件包含对应源码。
+经权利人授权的 LunarCore 原创代码采用 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE)。该许可允许商业使用，但不向 Anthropic 及第 2 条列明的其他主体授权。
+
+性能模块（含 LagFixer 移植）、QQAuth、结构美化桥接模块及未获改证授权的 GPL 贡献仍适用 [GPL-3.0-only](LICENSE-GPL-3.0)。另有许可声明的文件和[第三方代码](THIRD-PARTY-NOTICES.md)保留原许可。已发布版本的许可不变，发布附件包含对应源码。

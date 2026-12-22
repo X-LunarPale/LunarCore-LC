@@ -1,6 +1,6 @@
 # LunarCore 琉月
 
-**[v1.0.0 Release](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)** · Paper 26.4 · Java 25 · GPL v3
+**[v1.0.0 Release](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)** · Paper 26.4 · Java 25 · [Source license](#license)
 
 **Note: Most of this project is created by AI and their Agents such as GPT-6.1-Sol, GPT-6-Astra, Claude-Opus-5.5, Deepseek-V4.1-Flash! Most have passed manual testing!**
 
@@ -57,4 +57,6 @@ Third-party compatibility, terrain rendering and multiplayer behavior still need
 
 ## License
 
-Project code uses **GPL-3.0-only (GPL v3)**. See [LICENSE](LICENSE) for the full text. Third-party credits and licenses are retained in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Releases include corresponding source.
+Original LunarCore code is available under [MITNC-1.0 (MIT + NO CLAUDE)](LICENSE) where its copyright holders have authorized those terms. The license allows commercial use and excludes Anthropic and the other parties listed in Section 2.
+
+The performance module (including the LagFixer port), QQAuth, the structures web bridge and GPL contributions without permission to relicense remain under [GPL-3.0-only](LICENSE-GPL-3.0). Separately licensed files and [third-party code](THIRD-PARTY-NOTICES.md) retain their own terms. Earlier releases keep their original licenses. Releases include corresponding source.

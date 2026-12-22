@@ -52,7 +52,7 @@ npm run test:i18n
 
 `module-market/catalog.json` 定义名称、说明、分类和必需模块。构建自动记录文件大小与 SHA-256（用于检查文件是否一致的校验值）。发布必须上传同次打包的模块；模块重建后也要重建核心，不能混用产物。
 
-普通 Bukkit 插件与内部模块分开安装。二进制发布附对应源码、构建文件、GPL v3 与第三方许可。
+普通 Bukkit 插件与内部模块分开安装。二进制发布附对应源码、构建文件、[MITNC-1.0](LICENSE)、[GPL v3](LICENSE-GPL-3.0) 和[第三方声明](THIRD-PARTY-NOTICES.md)。各 JAR 的 `META-INF/LICENSE` 标明适用许可。
 
 公开发布仓库为 `X-LunarPale/LunarCore-LC`。市场直接下载公开 Release 文件，不需要访问令牌。`python tools/validate-module-market.py` 检查社区目录，`python tools/test-module-market-validator.py` 检查投稿校验逻辑。公开快照与源码包只包含当前文档，不包含旧交接记录或运行数据。
 
