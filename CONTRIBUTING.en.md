@@ -33,6 +33,6 @@ Authors publish and update files in their own Releases without a token for this 
 Before submitting, run `python tools/validate-module-market.py` to check the format, duplicate IDs and dependencies.
 ## Project Changes
 
-Run relevant checks from [Development and Builds](DEVELOPMENT.en.md), describe the change and results, and open a PR. Keep Chinese and English guides aligned. Preserve GPL v3 and third-party licenses.
+Run relevant checks from [Development and Builds](DEVELOPMENT.en.md), describe the change and results, and open a PR. Keep Chinese and English guides aligned. Check that you can contribute your changes under the [project license](LICENSE) or the applicable module license. Preserve GPL v3 and third-party notices.
 
 Exclude live-server settings, player data and private keys.

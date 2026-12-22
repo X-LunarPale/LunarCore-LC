@@ -4,7 +4,7 @@ main: com.lunarboreal.core.LunarCorePlugin
 api-version: '${minecraftVersion}'
 prefix: LunarCore
 authors: [琉月]
-description: LunarCore 琉月 · v${version} · 模块化服务器管理 · GPL-3.0-only
+description: LunarCore 琉月 · v${version} · 模块化服务器管理 · MITNC-1.0
 website: https://github.com/${releaseRepository}
 load: STARTUP
 softdepend: [Vault, PlaceholderAPI, LuckPerms, LagFixer, GrimAC]
