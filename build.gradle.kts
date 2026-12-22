@@ -119,8 +119,16 @@ subprojects {
         "testImplementation"("org.junit.jupiter:junit-jupiter:5.11.4")
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
     }
+    // These modules retain GPLv3 even when the core uses MITNC.
+    val licenseFile = when (project.name) {
+        "lc-performance", "lc-qqauth", "lc-structures-web" -> "LICENSE-GPL-3.0"
+        else -> "LICENSE"
+    }
     tasks.withType<Jar>().configureEach {
-        from(rootProject.file("LICENSE")) { into("META-INF") }
+        from(rootProject.file(licenseFile)) {
+            into("META-INF")
+            rename { "LICENSE" }
+        }
     }
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()

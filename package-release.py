@@ -134,7 +134,7 @@ def main():
             legacy.add_file(archive, path, path.name)
         for path in [*modules, structure_bridge]:
             legacy.add_file(archive, path, "modules/" + path.name)
-        for name in ("LICENSE", "THIRD-PARTY-NOTICES.md", "README.md", "README.en.md"):
+        for name in ("LICENSE", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md", "README.md", "README.en.md"):
             legacy.add_file(archive, ROOT / name, name)
         legacy.add_file(archive, ROOT / "modules/lc-terrain/README.md", "terrain-setup/README.zh-CN.md")
         legacy.add_file(archive, ROOT / "modules/lc-terrain/README.en.md", "terrain-setup/README.en.md")
