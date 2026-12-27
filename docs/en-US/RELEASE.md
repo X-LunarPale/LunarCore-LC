@@ -5,8 +5,8 @@
 This release targets Paper 26.4 and Java 25. Start with the [core JAR](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/LunarCore-1.0.3.jar). For upgrades, stop the server, back up your data, update the core and installed modules together, then restart.
 
 - Fixes teleport requests moving players out of caves to the surface by preserving a safe exact destination.
-- Fixes empty slots in the menu editor and Chinese punishment durations in the WebUI.
-- Improves AstrBot disconnect and recovery handling to avoid reporting an unreachable server when heartbeat data is temporarily unavailable.
+- Menus hide buttons for unregistered commands while retaining placeholders. The WebUI accepts punishment durations in Chinese.
+- AstrBot bridge 2.3.11 separates group notification and mute synchronization errors from successful game server heartbeats to prevent false outage alerts.
 - Includes editable chest menus through `/cd` and `/menu`, with authentication options for command login or the custom login screen.
 - Applies the scoped license update from PR #28. Authorized original work uses [MITNC-1.0](../../MITNC-1.0). Combined core artifacts and other retained scopes continue to provide [GPL-3.0-only](../../LICENSE-GPL-3.0) permissions. See [License scope](../zh-CN/LICENSE-MIGRATION.md).
 - Fixes release packaging after the license file rename, verifies license contents inside JARs and includes `SHA256SUMS` for downloaded assets.
@@ -75,7 +75,7 @@ See [Usage](USAGE.md) for operation and deployment details. The target game serv
 
 ## Upgrade
 
-A full server restart is required. Stop the server, replace the core and any modules being updated with matching versions, and keep existing settings, databases, account bindings and worlds. Do not apply this update through hot reload. Fully start the server and check Modules; deployments using AstrBot also need the existing bridge updated to 2.3.0. No new third-party plugin is required.
+A full server restart is required. Stop the server, replace the core and any modules being updated with matching versions, and keep existing settings, databases, account bindings and worlds. Do not apply this update through hot reload. Fully start the server and check Modules. AstrBot deployments can update their existing bridge to 2.3.11 from `modules/lc-qqauth/bridge/astrbot_plugin_qqauth/` in the source archive. No new third-party plugin is required.
 
 QQ Official user and group identities are not shared between different appids. Openids received by another bot cannot be substituted into existing bindings. Group mute synchronization requires the original appid's platform route, a valid binding, actual member information and sufficient bot permissions. Proactive notifications also require the group to allow bot messages. Unmatched identities, unsupported APIs and missing permissions must be reported as unsynchronized or failed, never as success.
 

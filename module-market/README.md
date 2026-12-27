@@ -31,6 +31,7 @@
 |---|---|---|
 | 传送 | 家、传送申请、传送点与出生点 | [lc-teleport.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-teleport.jar) |
 | 聊天与 AI | 私聊、邮件、聊天格式、多 AI 与记忆 | [lc-chat.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-chat.jar) |
+| 创作者认证 | 游戏内申请、网页审核与认证标识，需聊天模块 | [lc-creator.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-creator.jar) |
 | 称号 | 创建、授予、撤销与佩戴称号 | [lc-titles.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-titles.jar) |
 | 计分板 | 侧边栏与顶部信息条 | [lc-scoreboard.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-scoreboard.jar) |
 
@@ -39,6 +40,7 @@
 | 模块 | 用途 | 下载 |
 |---|---|---|
 | 处罚 | 封禁、禁言、警告与历史 | [lc-ban.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-ban.jar) |
+| 玩家举报 | 游戏内举报与面板处理，可选 FlashbackServer 回放 | [lc-report.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-report.jar) |
 | 反矿透 | Paper 配置与挖矿告警 | [lc-antixray.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-antixray.jar) |
 | 反作弊 | GrimAC 状态与中文配置，需另装 GrimAC | [lc-anticheat.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-anticheat.jar) |
 | 游戏权限 | 用户组、临时权限与查询 | [lc-permissions.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-permissions.jar) |

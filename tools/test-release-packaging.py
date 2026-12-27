@@ -1,5 +1,6 @@
 """Regression checks for release license inputs and packaged JAR metadata."""
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -28,6 +29,9 @@ class ReleasePackagingTests(unittest.TestCase):
                 self.assertIn(f"/releases/tag/v{version}", text)
                 self.assertIn(f"/releases/download/v{version}/LunarCore-{version}.jar", text)
                 self.assertIn("](MITNC-1.0)" if "/" not in name else "](../MITNC-1.0)", text)
+                if name.startswith("module-market/"):
+                    for entry in json.loads((ROOT / "module-market/catalog.json").read_text(encoding="utf-8")):
+                        self.assertIn(f"/releases/download/v{version}/lc-{entry['id']}.jar)", text)
 
     def make_jar(self, directory, primary, *, project_license=True):
         path = Path(directory) / "module.jar"

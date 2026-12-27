@@ -13,7 +13,7 @@ Everyone may download, modify, report problems and submit modules. Browsing, dow
 
 If you prefer a form, choose **Issues → New issue → Module submission** and provide a public download link. Both submission routes are open to everyone.
 
-Authors publish and update files in their own Releases without a token for this repository. Catalog changes are merged through PRs; submissions do not directly replace official assets. Community modules currently use manual installation from the GitHub market. The in-panel installer offers the 19 modules released with the core.
+Authors publish and update files in their own Releases without a token for this repository. Catalog changes are merged through PRs; submissions do not directly replace official assets. Community modules currently use manual installation from the GitHub market. The in-panel installer offers the official modules released with the core.
 
 ## Fields
 

@@ -29,6 +29,7 @@ Replace older files instead of keeping duplicate JARs. Removal can keep settings
 |---|---|---|
 | Teleportation | Homes, requests, warps and spawn | [lc-teleport.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-teleport.jar) |
 | Chat and AI | Messages, mail, chat formats, multiple AI characters and memory | [lc-chat.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-chat.jar) |
+| Creator verification | In-game applications, panel review and badges; requires Chat and AI | [lc-creator.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-creator.jar) |
 | Titles | Create, grant, revoke and equip titles | [lc-titles.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-titles.jar) |
 | Scoreboard | Sidebar and top information bar | [lc-scoreboard.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-scoreboard.jar) |
 
@@ -37,6 +38,7 @@ Replace older files instead of keeping duplicate JARs. Removal can keep settings
 | Module | Purpose | Download |
 |---|---|---|
 | Punishments | Bans, mutes, warnings and history | [lc-ban.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-ban.jar) |
+| Player reports | In-game reports, panel review and optional FlashbackServer replays | [lc-report.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-report.jar) |
 | Anti-xray | Paper settings and mining alerts | [lc-antixray.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-antixray.jar) |
 | Anti-cheat | GrimAC status and settings; install GrimAC separately | [lc-anticheat.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-anticheat.jar) |
 | Game permissions | Groups, temporary permissions and checks | [lc-permissions.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/lc-permissions.jar) |
