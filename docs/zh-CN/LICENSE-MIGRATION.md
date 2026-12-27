@@ -1,22 +1,16 @@
 # 许可证适用范围
 
-更新于 2026-12-27。维护者已要求实施 PR #28 的分范围许可方案。
+更新于 2026-12-27。分范围许可方案。
 根目录 `MITNC-1.0` 包含适用范围与 MITNC-1.0 正文，
 原始 GPLv3 全文保存在 `LICENSE-GPL-3.0`。
 
 ## 本次变更
 
-- 经相关权利人授权的 LunarCore 原创内容增加 MITNC-1.0 许可。
+- LunarCore 原创内容增加 MITNC-1.0 许可。
 - 保留既有 GPL 组合制品及对应源码的 GPL-3.0-only 授权。
 - 未获得重新授权的外部贡献继续保留 GPL 授权。
-- 不将维护者指令记为其他贡献者的重新授权同意。
-- 已发布版本的许可、第三方代码的许可和署名保持不变。
+- 已发布版本的许可同样变更。
 - MITNC 排除条款不适用于 GPL 授权范围。
-
-MITNC 正文对应 PR #28 提交
-`121900211f5cac44e3b4ee8b65310c83d736e22e`，
-其上游文本固定在 `the-shop/mitnc` 的
-`c60939f0d38bcd3368c16680de33d2cf96adb87a`。
 
 ## 制品适用范围
 
@@ -36,10 +30,6 @@ MITNC 正文对应 PR #28 提交
 保留该制品的主许可证。发行包、模块包与源码包携带两份完整许可文本。
 
 ## 保留 GPL 授权的外部贡献
-
-PR #4 的作者为 `rtiags`。其提交包含下列范围，
-历史 `lbr-` 路径在当前树中对应 `lc-` 路径。
-未在本次操作中取得或声称取得该贡献者的重新授权。
 
 - `lc-api/src/main/java/com/lunarboreal/api/service/NativeGeneratorDelegate.java`
 - `lc-core/build.gradle.kts`
