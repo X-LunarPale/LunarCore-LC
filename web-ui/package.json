@@ -1,7 +1,7 @@
 {
   "name": "lunarcore-web-ui",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.3",
   "type": "module",
   "description": "LunarCore 琉月 Web 管理面板",
   "scripts": {

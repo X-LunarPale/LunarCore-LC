@@ -6,6 +6,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
+import org.bukkit.util.BoundingBox;
 
 import java.util.EnumSet;
 import java.util.Set;
@@ -108,12 +109,13 @@ public final class SafeLocation {
     }
 
     /**
-     * 从给定位置寻找安全落点：先原地，再同一列向上、向下，最后在水平半径内逐圈搜索。
+     * 保留安全的精确落点，再按高度距离逐层搜索附近位置。
      * @return 居中的安全位置（保留朝向），找不到返回 null
      */
     public static Location find(Location loc, int radius) {
         World w = loc.getWorld();
         if (w == null) return null;
+        if (preciseSafe(loc)) return loc.clone();
         int minY = w.getMinHeight() + 1;
         int maxY = w.getMaxHeight() - 2;
         if (w.getEnvironment() == World.Environment.NETHER && loc.getBlockY() < 127) maxY = Math.min(maxY, 125);
@@ -124,22 +126,78 @@ public final class SafeLocation {
             by = w.getHighestBlockYAt(bx, bz) + 1;
         }
         by = Math.max(minY, Math.min(maxY, by));
-        if (isSafe(w, bx, by, bz)) return center(loc, bx, by, bz);
-        for (int r = 0; r <= Math.max(0, radius); r++) {
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
-                    int x = bx + dx, z = bz + dz;
-                    for (int y = by; y <= maxY; y++) {
-                        if (isSafe(w, x, y, z)) return center(loc, x, y, z);
-                    }
-                    for (int y = by - 1; y >= minY; y--) {
-                        if (isSafe(w, x, y, z)) return center(loc, x, y, z);
+        int limit = Math.max(0, radius);
+        for (int distance = 0; distance <= Math.max(maxY - by, by - minY); distance++) {
+            for (int direction : distance == 0 ? new int[]{1} : new int[]{1, -1}) {
+                int y = by + distance * direction;
+                if (y < minY || y > maxY) continue;
+                for (int r = 0; r <= limit; r++) {
+                    for (int dx = -r; dx <= r; dx++) {
+                        for (int dz = -r; dz <= r; dz++) {
+                            if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                            Location candidate = landingAt(loc, bx + dx, y, bz + dz);
+                            if (candidate != null) return candidate;
+                        }
                     }
                 }
             }
         }
         return null;
+    }
+
+    private static Location landingAt(Location src, int x, int y, int z) {
+        World world = src.getWorld();
+        for (int floorY = y; floorY >= y - 1; floorY--) {
+            Block floor = world.getBlockAt(x, floorY, z);
+            if (isDangerous(floor.getType())) continue;
+            for (BoundingBox shape : floor.getCollisionShape().getBoundingBoxes()) {
+                double top = floorY + shape.getMaxY();
+                if (top < y || top >= y + 1) continue;
+                Location candidate = new Location(world, x + .5, top, z + .5, src.getYaw(), src.getPitch());
+                if (preciseSafe(candidate)) return candidate;
+            }
+            if (floor.getType() == Material.WATER && floorY == y - 1) {
+                Location candidate = new Location(world, x + .5, y, z + .5, src.getYaw(), src.getPitch());
+                if (preciseSafe(candidate)) return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean preciseSafe(Location loc) {
+        World world = loc.getWorld();
+        double x = loc.getX(), y = loc.getY(), z = loc.getZ();
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || y < world.getMinHeight() + 1 || y + 1.8 > world.getMaxHeight()) return false;
+        double epsilon = 1.0e-6;
+        BoundingBox body = new BoundingBox(x - .3 + epsilon, y + epsilon, z - .3 + epsilon,
+                x + .3 - epsilon, y + 1.8 - epsilon, z + .3 - epsilon);
+        WorldBorder border = world.getWorldBorder();
+        if (!border.isInside(new Location(world, body.getMinX(), y, body.getMinZ()))
+                || !border.isInside(new Location(world, body.getMaxX(), y, body.getMaxZ()))) return false;
+        boolean supported = false;
+        for (int bx = (int) Math.floor(body.getMinX()); bx <= (int) Math.floor(body.getMaxX()); bx++) {
+            for (int bz = (int) Math.floor(body.getMinZ()); bz <= (int) Math.floor(body.getMaxZ()); bz++) {
+                for (int by = (int) Math.floor(y) - 1; by <= (int) Math.floor(body.getMaxY()); by++) {
+                    Block block = world.getBlockAt(bx, by, bz);
+                    if (isDangerous(block.getType())) {
+                        if (by + 1 > y - epsilon) return false;
+                        continue;
+                    }
+                    if (block.getType() == Material.WATER && by + 1 >= y - epsilon && by <= y)
+                        supported = true;
+                    for (BoundingBox shape : block.getCollisionShape().getBoundingBoxes()) {
+                        BoundingBox box = shape.clone().shift(bx, by, bz);
+                        if (box.overlaps(body)) return false;
+                        if (box.getMaxY() <= y + epsilon && box.getMaxY() > y - 1
+                                && box.getMinX() < body.getMaxX() && box.getMaxX() > body.getMinX()
+                                && box.getMinZ() < body.getMaxZ() && box.getMaxZ() > body.getMinZ())
+                            supported = true;
+                    }
+                }
+            }
+        }
+        return supported;
     }
 
     private static Location center(Location src, int x, int y, int z) {

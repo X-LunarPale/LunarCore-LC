@@ -219,6 +219,9 @@ class TeleportCommandTest {
                 yield proxy(Block.class, (n, a) -> switch (n) {
                     case "getType" -> ground ? Material.STONE : Material.AIR;
                     case "isPassable" -> !ground;
+                    case "getCollisionShape" -> proxy(org.bukkit.util.VoxelShape.class, (shapeMethod, ignored) ->
+                            shapeMethod.equals("getBoundingBoxes") ? ground
+                                    ? List.of(new org.bukkit.util.BoundingBox(0, 0, 0, 1, 1, 1)) : List.of() : null);
                     default -> null;
                 });
             }

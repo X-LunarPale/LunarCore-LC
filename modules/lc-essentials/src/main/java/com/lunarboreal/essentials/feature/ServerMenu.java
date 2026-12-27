@@ -24,6 +24,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 public final class ServerMenu implements Listener {
     private final EssentialsModule module;
@@ -80,6 +81,7 @@ public final class ServerMenu implements Listener {
         var menu = new Menu(current);
         menu.inventory = Bukkit.createInventory(menu, current.rows() * 9, text(current.title()));
         for (var button : current.items()) {
+            if (!available(button.command(), name -> Bukkit.getCommandMap().getCommand(name) != null)) continue;
             ItemStack stack = new ItemStack(Material.valueOf(button.material()));
             stack.editMeta(meta -> {
                 meta.displayName(text(button.name()));
@@ -104,7 +106,9 @@ public final class ServerMenu implements Listener {
                 if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != menu) return;
                 player.closeInventory();
                 if (layout != menu.snapshot) { open(player); return; }
-                if (player.hasPermission("lc.essentials.menu")) player.chat("/" + button.command());
+                if (player.hasPermission("lc.essentials.menu")
+                        && available(button.command(), name -> Bukkit.getCommandMap().getCommand(name) != null))
+                    player.chat("/" + button.command());
             });
             return;
         }
@@ -118,6 +122,10 @@ public final class ServerMenu implements Listener {
     public void close() {
         for (Player player : Bukkit.getOnlinePlayers())
             if (player.getOpenInventory().getTopInventory().getHolder() instanceof Menu) player.closeInventory();
+    }
+
+    static boolean available(String command, Predicate<String> registered) {
+        return command.isEmpty() || registered.test(command.split(" ", 2)[0].toLowerCase(java.util.Locale.ROOT));
     }
 
     private static final class Menu implements InventoryHolder {

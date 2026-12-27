@@ -70,23 +70,25 @@ export function formatMoney(v) {
   return n.toLocaleString(localeTag.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-/** "1d2h30m" / "90s" / "2w" → 毫秒；纯数字视为秒。 */
+/** Duration syntax shared with the server's Durations parser. */
 export function parseDuration(text) {
   if (text === null || text === undefined) return null
   const s = String(text).trim().toLowerCase()
   if (!s) return null
   if (['perm', 'permanent', 'forever', '永久', '-1'].includes(s)) return -1
-  if (/^\d+$/.test(s)) return Number(s) * 1000
-  const unit = { w: 604800, d: 86400, h: 3600, m: 60, s: 1, mo: 2592000, y: 31536000 }
-  let total = 0
-  const re = /(\d+)\s*(mo|y|w|d|h|m|s)/g
-  let m
-  let matched = false
-  while ((m = re.exec(s))) {
-    matched = true
-    total += Number(m[1]) * unit[m[2]]
+  const input = /^\d+$/.test(s) ? `${s}s` : s
+  const unit = {
+    y: 31536000, 年: 31536000, mo: 2592000, 月: 2592000,
+    w: 604800, 周: 604800, d: 86400, 天: 86400,
+    h: 3600, 小时: 3600, m: 60, 分钟: 60, 分: 60, s: 1, 秒: 1,
   }
-  return matched ? total * 1000 : null
+  let total = 0
+  const remainder = input.replace(/(\d+)\s*(mo|y|w|d|h|m|s|年|月|周|天|小时|分钟|分|秒)/g,
+    (_, count, suffix) => {
+      total += Number(count) * unit[suffix] * 1000
+      return ''
+    })
+  return !remainder.trim() && total > 0 && Number.isSafeInteger(total) ? total : null
 }
 
 export function avatarUrl(nameOrUuid, size = 24) {

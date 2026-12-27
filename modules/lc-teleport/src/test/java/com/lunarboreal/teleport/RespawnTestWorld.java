@@ -8,6 +8,7 @@ import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockType;
 import org.bukkit.util.BoundingBox;
+import org.bukkit.util.VoxelShape;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
@@ -24,7 +25,8 @@ import java.util.function.Supplier;
 final class RespawnTestWorld {
     private record Position(int x, int y, int z) {}
     private static final EnumSet<Material> SOLID = EnumSet.of(Material.STONE, Material.MAGMA_BLOCK,
-            Material.CACTUS, Material.OAK_FENCE, Material.STONE_SLAB, Material.OAK_LEAVES);
+            Material.CACTUS, Material.OAK_FENCE, Material.STONE_SLAB, Material.OAK_LEAVES,
+            Material.WHITE_CARPET, Material.SNOW);
     private static final EnumSet<Material> PASSABLE = EnumSet.of(Material.AIR, Material.WATER, Material.LAVA,
             Material.FIRE, Material.SOUL_FIRE, Material.COBWEB, Material.POWDER_SNOW);
 
@@ -138,6 +140,8 @@ final class RespawnTestWorld {
                 case AIR, WATER, LAVA, FIRE, SOUL_FIRE, COBWEB, POWDER_SNOW -> new BoundingBox(x, y, z, x, y, z);
                 case OAK_FENCE -> new BoundingBox(x + .375, y, z + .375, x + .625, y + 1.5, z + .625);
                 case STONE_SLAB -> new BoundingBox(x, y, z, x + 1, y + .5, z + 1);
+                case WHITE_CARPET -> new BoundingBox(x, y, z, x + 1, y + .0625, z + 1);
+                case SNOW -> new BoundingBox(x, y, z, x + 1, y + .125, z + 1);
                 default -> new BoundingBox(x, y, z, x + 1, y + 1, z + 1);
             };
         }
@@ -155,6 +159,10 @@ final class RespawnTestWorld {
                 case "getType" -> type;
                 case "getLocation" -> new Location(world, x, y, z);
                 case "getBoundingBox" -> collision.clone();
+                case "getCollisionShape" -> proxy(VoxelShape.class, (shapeMethod, shapeArgs) ->
+                        shapeMethod.equals("getBoundingBoxes")
+                                ? collision.getVolume() == 0 ? List.of()
+                                : List.of(collision.clone().shift(-x, -y, -z)) : null);
                 case "isPassable" -> PASSABLE.contains(type);
                 case "isLiquid" -> type == Material.WATER || type == Material.LAVA;
                 case "isEmpty" -> type == Material.AIR;
@@ -169,7 +177,8 @@ final class RespawnTestWorld {
         Map<Material, Object> previous = new EnumMap<>(Material.class);
         for (Material material : EnumSet.of(Material.AIR, Material.STONE, Material.WATER, Material.LAVA,
                 Material.FIRE, Material.SOUL_FIRE, Material.MAGMA_BLOCK, Material.CACTUS, Material.OAK_FENCE,
-                Material.STONE_SLAB, Material.OAK_LEAVES, Material.COBWEB, Material.POWDER_SNOW)) {
+                Material.STONE_SLAB, Material.OAK_LEAVES, Material.COBWEB, Material.POWDER_SNOW,
+                Material.WHITE_CARPET, Material.SNOW)) {
             previous.put(material, field.get(material));
             field.set(material, (Supplier<BlockType>) () -> proxy(BlockType.class, (method, args) -> switch (method) {
                 case "isSolid", "hasCollision" -> SOLID.contains(material);

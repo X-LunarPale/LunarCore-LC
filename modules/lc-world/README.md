@@ -1,6 +1,6 @@
 # 多世界管理
 
-目标 Paper 26.4 / Java 25，沿用项目 GPL-3.0-only。独立模块 `world`，不提供自定义生成器。
+目标 Paper 26.4 / Java 25，沿用[项目许可 MITNC-1.0](../../LICENSE)。独立模块 `world`，不提供自定义生成器。
 
 通过 Web「服务器 → 世界管理」创建、加载、安全卸载、配置和传送在线玩家。权限分别为 `world.view`、`world.manage`、`world.teleport`（Web 权限，默认不向普通账号授权）。无游戏命令、Bukkit权限或Placeholder变量。
 

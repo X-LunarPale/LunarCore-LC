@@ -535,6 +535,51 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         plugin._state_path = pathlib.Path(self.directory.name) / "group-sync.json"
         return plugin
 
+    async def test_adapter_failures_preserve_successful_heartbeat_and_retry_events(self):
+        for stage in ("delivery", "reconcile"):
+            with self.subTest(stage=stage):
+                plugin = self.plugin({"monitor_session": "staff:GroupMessage:group",
+                                      "monitor_failure_seconds": 1})
+                snapshot = {"ok": True, "available": True, "instance_id": "game",
+                            "sampled_at": 1000, "tps": 20, "mspt": 1, "events": []}
+                plugin._request_json = lambda *args: snapshot
+                calls = []
+                async def deliver(*args, **kwargs):
+                    calls.append("delivery")
+                    if stage == "delivery": raise RuntimeError("adapter unavailable")
+                async def reconcile(*args, **kwargs):
+                    calls.append("reconcile")
+                    if stage == "reconcile": raise RuntimeError("adapter unavailable")
+                async def stop(_):
+                    plugin._closed = True
+                plugin._deliver_events, plugin._reconcile_mutes = deliver, reconcile
+                with patch.object(bridge.asyncio, "sleep", side_effect=stop):
+                    await plugin._monitor_loop(True)
+                self.assertIs(snapshot, plugin._snapshot)
+                self.assertIsNone(plugin._bridge_error)
+                self.assertIsNotNone(plugin._last_alert_error)
+                self.assertEqual(["delivery", "reconcile"], calls)
+                self.assertEqual([], plugin._pending_acks)
+                self.assertEqual(0, plugin._pending_alerts)
+
+    async def test_failed_http_poll_still_reports_unreachable_without_processing_old_events(self):
+        plugin = self.plugin()
+        def fail(*args): raise urllib.error.URLError(ConnectionRefusedError())
+        async def forbidden(*args, **kwargs): self.fail("Failed polls must not process stale events")
+        async def stop(_): plugin._closed = True
+        plugin._request_json = fail
+        plugin._deliver_events = plugin._reconcile_mutes = forbidden
+        with patch.object(bridge.asyncio, "sleep", side_effect=stop):
+            await plugin._monitor_loop(True)
+        self.assertIsNone(plugin._snapshot)
+        self.assertIn("连接被拒绝", plugin._bridge_error)
+
+    def test_alarm_uses_configured_name_without_a_game_snapshot(self):
+        self.assertIn("Miyora", bridge.render_template({"server_name": "Miyora 星梦・月汐"},
+                                                      "alarm", {"content": "offline"}))
+        self.assertIn("Realm", bridge.render_template({"server_name": "Miyora"}, "alarm",
+                                                       {"server_name": "Realm", "content": "online"}))
+
     def event(self, text, components=None, admin=False, role="member", pid="bot", group="other"):
         event = Event(group=group, sender="12345", text=text)
         event.get_platform_id = lambda: pid
@@ -1186,6 +1231,26 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bridge.HealthAlarm._when(1796360400), data["created_at"])
         self.assertIn("已处理", bridge.render_template({}, "report_closed", data))
 
+    async def test_out_of_range_historical_expiry_does_not_block_event_queue(self):
+        plugin = self.plugin()
+        sent = []
+        async def send(text): sent.append(text); return True
+        plugin._send_alert = send
+        events = [{"id": str(index), "type": "punishment", "data": {
+            "action": "BAN", "player": "Player", "expires_at": expiry}}
+            for index, expiry in enumerate((3613111715464163, float("inf"), float("nan"), 0))]
+        await plugin._deliver_events(events)
+        self.assertEqual(4, len(sent))
+        self.assertEqual(["0", "1", "2", "3"], plugin._pending_acks)
+        self.assertIn(bridge.local_template({}, "label_unavailable"), sent[0])
+
+    def test_delivery_diagnostics_keep_only_safe_status_codes(self):
+        error = bridge.SyncUnavailable("permission_denied", http_status=403, api_code="304023")
+        self.assertIn("HTTP 403", bridge.delivery_failure(error))
+        self.assertIn("QQ 304023", bridge.delivery_failure(error))
+        private = bridge.SyncUnavailable("failed", api_code="secret-token")
+        self.assertNotIn("secret-token", bridge.delivery_failure(private))
+
     async def test_non_mute_punishments_never_sync_group_mutes(self):
         plugin = self.plugin()
         sent = []
@@ -1623,6 +1688,7 @@ class ModerationTests(unittest.IsolatedAsyncioTestCase):
         for status, data, expected in ((403, {}, "permission_denied"), (404, {}, "unsupported"),
                                        (400, {"code": 11703}, "permission_denied"),
                                        (400, {"code": 11253}, "permission_denied"),
+                                       (400, {"code": 11293}, "group_removed"),
                                        (400, {"code": 40103004}, "target_rejected"),
                                        (500, {}, "failed"), (200, {"code": 123}, "failed")):
             response.status, response.data = status, data

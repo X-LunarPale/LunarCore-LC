@@ -16,6 +16,25 @@ spec.loader.exec_module(legacy)
 legacy.SOURCE_TREES += ("module-market", ".github", "third-party/flashbackserver")
 legacy.ROOT_FILES += ("package-release.py", "README.en.md", "DEVELOPMENT.en.md", "CONTRIBUTING.md", "CONTRIBUTING.en.md")
 
+GPL_PROJECTS = {
+    "lc-api", "lc-core", "lc-terrain", "lc-performance", "lc-qqauth",
+    "lc-structures-web",
+}
+
+
+def validate_jar_license(path, project):
+    primary = ROOT / ("LICENSE-GPL-3.0" if project in GPL_PROJECTS else "LICENSE")
+    expected = {
+        "META-INF/LICENSE": primary,
+        "META-INF/LICENSE-PROJECT": ROOT / "LICENSE",
+        "META-INF/LICENSE-GPL-3.0": ROOT / "LICENSE-GPL-3.0",
+        "META-INF/LICENSE-SCOPE.md": ROOT / "docs/zh-CN/LICENSE-MIGRATION.md",
+    }
+    with zipfile.ZipFile(path) as archive:
+        for name, source in expected.items():
+            if archive.read(name) != source.read_bytes():
+                raise ValueError(f"License scope mismatch: {project}/{name}")
+
 
 def release_source_files():
     # Publish current guides; local handoffs and historical reports are not release inputs.
@@ -49,6 +68,7 @@ def main():
 
     core = ROOT / f"lc-core/build/libs/LunarCore-{version}.jar"
     legacy.validate_plugin(core, version, "LunarCore")
+    validate_jar_license(core, "lc-core")
     with zipfile.ZipFile(core) as archive:
         archive.getinfo("web/index.html")
         archive.getinfo("META-INF/LICENSE")
@@ -75,6 +95,7 @@ def main():
 
     core_asset = copy(core)
     terrain_agent = copy(ROOT / "tools/terrain-agent/build/libs/LC-Terrain-Agent.jar")
+    validate_jar_license(terrain_agent, "terrain-agent")
     modules = []
     ids = set()
     for entry in catalog["modules"]:
@@ -82,6 +103,7 @@ def main():
             raise ValueError("Duplicate module or mismatched version")
         ids.add(entry["id"])
         built = ROOT / f"modules/lc-{entry['id']}/build/libs/{entry['asset']}"
+        validate_jar_license(built, "lc-" + entry["id"])
         if built.stat().st_size != entry["size"] or legacy.digest(built) != entry["sha256"]:
             raise ValueError(f"Catalog checksum mismatch: {entry['id']}")
         with zipfile.ZipFile(built) as archive:
@@ -103,10 +125,12 @@ def main():
         if built is None:
             raise FileNotFoundError(f"Build integration first: {project}")
         legacy.validate_plugin(built, version, name)
+        validate_jar_license(built, project)
         bridges.append(copy(built, f"{name}.jar"))
 
     # Community bridge: shipped separately from the official catalog.
     structure_bridge = copy(ROOT / "modules/lc-structures-web/build/libs/lc-structures-web.jar")
+    validate_jar_license(structure_bridge, "lc-structures-web")
     with zipfile.ZipFile(structure_bridge) as archive:
         archive.getinfo("module.yml")
         archive.getinfo("web/index.html")
@@ -115,6 +139,8 @@ def main():
 
     modules_zip = output / f"LunarCore-modules-{version}.zip"
     with zipfile.ZipFile(modules_zip, "w") as archive:
+        for name in ("LICENSE", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md"):
+            legacy.add_file(archive, ROOT / name, name)
         for path in [*modules, structure_bridge]:
             legacy.add_file(archive, path, path.name)
         legacy.add_file(archive, ROOT / "docs/zh-CN/MODULES.md", "MODULES.zh-CN.md")
@@ -134,7 +160,7 @@ def main():
             legacy.add_file(archive, path, path.name)
         for path in [*modules, structure_bridge]:
             legacy.add_file(archive, path, "modules/" + path.name)
-        for name in ("LICENSE", "THIRD-PARTY-NOTICES.md", "README.md", "README.en.md"):
+        for name in ("LICENSE", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md", "README.md", "README.en.md"):
             legacy.add_file(archive, ROOT / name, name)
         legacy.add_file(archive, ROOT / "modules/lc-terrain/README.md", "terrain-setup/README.zh-CN.md")
         legacy.add_file(archive, ROOT / "modules/lc-terrain/README.en.md", "terrain-setup/README.en.md")

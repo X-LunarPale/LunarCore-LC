@@ -1,4 +1,5 @@
 {
+  "server_name": {"description":"运行通知中的服务器名称", "type":"string", "default":"LunarCore 琉月", "hint":"无游戏服快照时用于告警标题；正常业务消息优先使用游戏服提供的名称"},
   "qqauth_url": {"description":"QQAuth 桥接地址", "type":"string", "default":"http://127.0.0.1:12312/qqauth/group", "hint":"填写游戏服的 QQAuth HTTP 地址，非 Web/RCON 端口；省略路径时自动补齐 /qqauth/group。Docker/异机不能照用 127.0.0.1"},
   "qqauth_token": {"description":"QQAuth 桥接密钥", "type":"string", "secret":true, "hint":"与 QQAuth 模块配置中的 integration.astrbot.token 一致，不要发到群里"},
   "group_id": {"description":"验证群 ID（群号或 group_openid）", "type":"string", "hint":"OneBot/NapCat 填群号，QQ 官方机器人填 group_openid；须与 QQAuth 模块中的 integration.group-id 一致，空值或 * 不处理消息"},

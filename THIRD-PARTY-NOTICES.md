@@ -37,7 +37,7 @@ LunarCore performance内置优化包含基于LagFixer源码的GPL适配。此声
 | 本地来源记录 | [SOURCE.json](<third-party/lagfixer/SOURCE.json>) |
 | 未修改原始快照 | [README](<third-party/lagfixer/upstream/README.md>)及其所在upstream目录 |
 | 原许可证全文 | [上游LICENSE](<third-party/lagfixer/upstream/LICENSE>)，GNU GPL version3 |
-| LC项目许可证 | [LICENSE](<LICENSE>)，GPL-3.0-only |
+| LC 性能模块许可证 | [GPL-3.0-only](<LICENSE-GPL-3.0>) |
 
 ### 修改说明（2026-10-19）
 

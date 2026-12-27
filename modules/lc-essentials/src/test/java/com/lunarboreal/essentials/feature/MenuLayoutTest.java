@@ -39,4 +39,14 @@ class MenuLayoutTest {
         assertThrows(IllegalArgumentException.class, () -> layout(1, Map.of("slot", 0, "name", "a",
                 "material", "CHEST", "command", "/spawn\nother")));
     }
+
+    @Test void missingOptionalCommandsAreHiddenAndRegisteredAliasesRemainAvailable() {
+        var registered = java.util.Set.of("enderchest", "warp", "other:spawn");
+        assertTrue(ServerMenu.available("", registered::contains));
+        assertTrue(ServerMenu.available("enderchest", registered::contains));
+        assertTrue(ServerMenu.available("Warp Mine", registered::contains));
+        assertTrue(ServerMenu.available("other:spawn", registered::contains));
+        for (String command : List.of("spawn", "home", "rtp", "signin"))
+            assertFalse(ServerMenu.available(command, registered::contains), command);
+    }
 }
