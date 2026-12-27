@@ -32,7 +32,7 @@ COMMANDS = (("bind_prefix", "验证"), ("unbind_prefix", "解绑"),
 DEFAULT_URL = "http://127.0.0.1:12312/qqauth/group"
 DEFAULT_SERVER_NAME = "LunarCore 琉月"
 PLUGIN_NAME = "astrbot_plugin_qqauth"
-VERSION = "2.3.10"
+VERSION = "2.3.11"
 MAX_RESPONSE_BYTES = 1048576
 MAX_MUTE_WINDOW = 30 * 86400
 MODERATION_COMMANDS = (
@@ -327,7 +327,7 @@ def render_template(config, kind, data):
     for field in fields:
         value = data.get(field, "")
         if field == "server_name" and not value:
-            value = DEFAULT_SERVER_NAME
+            value = str(config.get("server_name", "")).strip() or DEFAULT_SERVER_NAME
         values[field] = value if isinstance(value, RenderedMarkdown) else markdown_text(value)
     # Existing outer templates also accept a formatted reply from older game modules.
     if "content" in values:
@@ -420,8 +420,10 @@ def moderation_command(event, config):
 
 
 class SyncUnavailable(Exception):
-    def __init__(self, status):
+    def __init__(self, status, *, http_status=None, api_code=None):
         self.status = status
+        self.http_status = http_status
+        self.api_code = str(api_code) if str(api_code).isdigit() else None
         super().__init__(status)
 
 
@@ -494,9 +496,19 @@ def event_template_data(event, config=None):
 
 
 def delivery_failure(error):
+    details = ""
+    if isinstance(error, SyncUnavailable):
+        details = "（" + error.status
+        if error.http_status is not None:
+            details += "，HTTP " + str(error.http_status)
+        if error.api_code is not None:
+            details += "，QQ " + error.api_code
+        details += "）"
     if isinstance(error, SyncUnavailable) and error.status == "permission_denied":
-        return "QQ 官方接口权限不足，请检查 Markdown 与群发言权限；未降级为纯文本"
-    return "通知未送达，请检查机器人连接与群发言权限；QQ 官方消息未降级为纯文本"
+        return "QQ 官方接口权限不足，请检查 Markdown 与群发言权限；未降级为纯文本" + details
+    if isinstance(error, SyncUnavailable) and error.status == "group_removed":
+        return "机器人不在目标群中，请更新群会话路由或将机器人加入该群" + details
+    return "通知未送达，请检查机器人连接与群发言权限；QQ 官方消息未降级为纯文本" + details
 
 
 def bridge_url(value):
@@ -617,7 +629,10 @@ class HealthAlarm:
     def _when(value, config=None):
         if value is None:
             return local_template({} if config is None else config, "label_unavailable")
-        return RenderedMarkdown(datetime.fromtimestamp(value, timezone.utc).astimezone().isoformat(timespec="seconds"))
+        try:
+            return RenderedMarkdown(datetime.fromtimestamp(value, timezone.utc).astimezone().isoformat(timespec="seconds"))
+        except (ValueError, OverflowError, OSError):
+            return local_template({} if config is None else config, "label_unavailable")
 
     def _metrics(self, snapshot):
         if not snapshot or snapshot.get("available") is not True:
@@ -947,20 +962,25 @@ class QQAuthBridge(Star):
                     raise SyncUnavailable("failed") from None
                 data = {}
             code = str(data.get("code")) if isinstance(data, dict) else ""
+            def failed(status):
+                return SyncUnavailable(status, http_status=response.status, api_code=code)
+
             if code == "40103004":
-                raise SyncUnavailable("target_rejected")
+                raise failed("target_rejected")
+            if code == "11293":
+                raise failed("group_removed")
             if code in ("11703", "11253", "304023"):
-                raise SyncUnavailable("permission_denied")
+                raise failed("permission_denied")
             if response.status in (401, 403):
-                raise SyncUnavailable("permission_denied")
+                raise failed("permission_denied")
             if response.status in (404, 405, 501):
-                raise SyncUnavailable("unsupported")
+                raise failed("unsupported")
             if response.status not in (200, 201, 202, 204):
-                raise SyncUnavailable("failed")
+                raise failed("failed")
             if not isinstance(data, dict):
-                raise SyncUnavailable("failed")
+                raise failed("failed")
             if data.get("code") not in (None, 0, "0"):
-                raise SyncUnavailable("failed")
+                raise failed("failed")
             return data
 
     async def _onebot(self, platform, action, **params):
@@ -1786,7 +1806,7 @@ class QQAuthBridge(Star):
                     self._last_alert_at = time.time()
                 except Exception as error:
                     delivery_error = "管理组：" + delivery_failure(error)
-                    logger.warning("QQAuth 管理组事件通知未送达：" + type(error).__name__)
+                    logger.warning("QQAuth 管理组事件通知未送达：" + delivery_failure(error))
             if notify_players and "players" not in deliveries:
                 try:
                     if action == "UNMUTE":
@@ -1801,7 +1821,7 @@ class QQAuthBridge(Star):
                     deliveries.append("players")
                 except Exception as error:
                     delivery_error = "玩家交流群：" + delivery_failure(error)
-                    logger.warning("QQAuth 玩家交流群公告未送达：" + type(error).__name__)
+                    logger.warning("QQAuth 玩家交流群公告未送达：" + delivery_failure(error))
             if delivery_error:
                 if deliveries:
                     self._event_deliveries[identity] = deliveries
@@ -1827,17 +1847,27 @@ class QQAuthBridge(Star):
                     self._pending_acks = [value for value in self._pending_acks if value not in acks]
                     self._last_success_at = time.time()
                     self._bridge_error = None
-                    if alerts_enabled or str(self.config.get("player_mute_notice_session", "")).strip():
-                        mute_state_available = snapshot.get("mute_state_available")
-                        await self._deliver_events(snapshot.get("events", []),
-                            snapshot.get("active_mutes") if mute_state_available is True else None,
-                            revision, mute_state_available=mute_state_available, alerts_enabled=alerts_enabled)
-                    await self._reconcile_mutes(snapshot, revision)
                 except Exception as error:
                     snapshot = None
                     self._bridge_error = failure_reason(error)
                     if isinstance(error, urllib.error.HTTPError):
                         error.close()
+                if snapshot is not None:
+                    # Adapter and state-processing errors do not invalidate a successful game heartbeat.
+                    try:
+                        if alerts_enabled or str(self.config.get("player_mute_notice_session", "")).strip():
+                            mute_state_available = snapshot.get("mute_state_available")
+                            await self._deliver_events(snapshot.get("events", []),
+                                snapshot.get("active_mutes") if mute_state_available is True else None,
+                                revision, mute_state_available=mute_state_available, alerts_enabled=alerts_enabled)
+                    except Exception as error:
+                        self._last_alert_error = "事件处理：" + delivery_failure(error)
+                        logger.warning("QQAuth 事件处理失败：" + type(error).__name__)
+                    try:
+                        await self._reconcile_mutes(snapshot, revision)
+                    except Exception as error:
+                        self._last_alert_error = "群禁言同步：" + delivery_failure(error)
+                        logger.warning("QQAuth 群禁言同步失败：" + type(error).__name__)
                 self._last_poll_at = time.time()
                 self._snapshot = snapshot
                 if alarm is not None:

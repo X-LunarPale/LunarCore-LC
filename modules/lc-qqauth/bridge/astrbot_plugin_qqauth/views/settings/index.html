@@ -75,6 +75,7 @@
           <section aria-labelledby="connection-title">
             <h2 id="connection-title">游戏服连接</h2>
             <div class="form-grid">
+              <label>服务器名称<input name="server_name" type="text" maxlength="2048" autocomplete="off"></label>
               <label class="wide">桥接地址<input name="qqauth_url" type="url" maxlength="2048" required placeholder="http://127.0.0.1:12312/qqauth/group"></label>
               <label>验证群 ID<input name="group_id" type="text" maxlength="2048" autocomplete="off"><span class="hint">与游戏服验证群一致；QQ 官方机器人使用 group_openid</span></label>
               <label>替换桥接密钥<input name="qqauth_token" type="password" maxlength="4096" autocomplete="new-password" placeholder="留空保留现有密钥"><span class="hint" id="token-state">密钥状态未知</span></label>
