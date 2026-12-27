@@ -119,8 +119,9 @@ subprojects {
         "testImplementation"("org.junit.jupiter:junit-jupiter:5.11.4")
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
     }
-    // These modules retain GPLv3 even when the core uses MITNC.
+    // Preserve GPL-covered combined artifacts and unapproved external contributions.
     val licenseFile = when (project.name) {
+        "lc-api", "lc-core", "lc-terrain",
         "lc-performance", "lc-qqauth", "lc-structures-web" -> "LICENSE-GPL-3.0"
         else -> "LICENSE"
     }
@@ -128,6 +129,18 @@ subprojects {
         from(rootProject.file(licenseFile)) {
             into("META-INF")
             rename { "LICENSE" }
+        }
+        from(rootProject.file("LICENSE")) {
+            into("META-INF")
+            rename { "LICENSE-PROJECT" }
+        }
+        from(rootProject.file("LICENSE-GPL-3.0")) {
+            into("META-INF")
+            rename { "LICENSE-GPL-3.0" }
+        }
+        from(rootProject.file("docs/zh-CN/LICENSE-MIGRATION.md")) {
+            into("META-INF")
+            rename { "LICENSE-SCOPE.md" }
         }
     }
     tasks.withType<Test>().configureEach {

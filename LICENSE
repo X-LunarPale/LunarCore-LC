@@ -4,12 +4,21 @@ MITNC-1.0 applies to original LunarCore work whose copyright holders
 have authorized these terms. Previously GPL-licensed contributions
 without that authorization remain under GPL-3.0-only.
 
-The modules lc-performance (including the LagFixer port), lc-qqauth
-and lc-structures-web remain under GPL-3.0-only, except for files
+The projects lc-api, lc-core, lc-terrain, lc-performance (including
+the LagFixer port), lc-qqauth and lc-structures-web retain GPL-3.0-only
+for their combined artifacts and corresponding source, except for files
 with their own license notices. Third-party material retains its
 original terms. See LICENSE-GPL-3.0 and THIRD-PARTY-NOTICES.md in
 the repository. The exclusion below does not apply to GPL-covered
 material or alter the terms of earlier releases.
+
+Previously granted GPL-3.0-only permissions remain available for
+existing GPL-covered combined distributions and their corresponding
+source, including the LunarCore core with its API, embedded essentials
+module and WebUI. MITNC-1.0 is an additional license only for original
+work whose copyright holders authorized it. Files and contributions
+listed in docs/zh-CN/LICENSE-MIGRATION.md retain their GPL permissions
+unless their relevant copyright holders authorize different terms.
 
 MIT + NO CLAUDE License (MITNC-1.0)
 SPDX-License-Identifier: LicenseRef-MITNC-1.0

@@ -1,57 +1,58 @@
-# 许可证迁移准备
+# 许可证适用范围
 
-更新于 2026-12-27。本清单对应 PR #28 的提案提交
-`121900211f5cac44e3b4ee8b65310c83d736e22e`。
-当前分支继续使用根目录 `LICENSE` 中的 GPLv3，本清单不构成重新授权。
+更新于 2026-12-27。维护者已要求实施 PR #28 的分范围许可方案。
+根目录 `LICENSE` 包含适用范围与 MITNC-1.0 正文，
+原始 GPLv3 全文保存在 `LICENSE-GPL-3.0`。
 
-## 拟采用的文本
+## 本次变更
 
-- 提案为 MITNC-1.0，包含对特定主体的使用限制。
-- PR 引用的上游文本固定在 `the-shop/mitnc` 的
-  `c60939f0d38bcd3368c16680de33d2cf96adb87a`。
-- 已发布版本保留其发布时的许可与署名。
-- 原始 GPLv3 文本和第三方声明继续随相关源码及制品分发。
+- 经相关权利人授权的 LunarCore 原创内容增加 MITNC-1.0 许可。
+- 保留既有 GPL 组合制品及对应源码的 GPL-3.0-only 授权。
+- 未获得重新授权的外部贡献继续保留 GPL 授权。
+- 不将维护者指令记为其他贡献者的重新授权同意。
+- 已发布版本的许可、第三方代码的许可和署名保持不变。
+- MITNC 排除条款不适用于 GPL 授权范围。
 
-## 待确认的授权范围
+MITNC 正文对应 PR #28 提交
+`121900211f5cac44e3b4ee8b65310c83d736e22e`，
+其上游文本固定在 `the-shop/mitnc` 的
+`c60939f0d38bcd3368c16680de33d2cf96adb87a`。
 
-| 来源或范围 | 已核实的情况 | 后续处理 |
-| --- | --- | --- |
-| 维护者原创代码 | 维护者可以确认自己拥有权利的内容 | 记录同意范围及对应提交 |
-| PR #4，提交 `ddca7b7c64a43de706bf621c329987c66db4e1dc` | 外部贡献者 `rtiags` 的合并提交 | 核对相关权利人及重新授权同意记录 |
-| `lc-performance`、LagFixer 移植 | PR #28 已保留 GPLv3 | 保留原许可、署名与来源 |
-| `lc-qqauth` | 第三方声明记载共同开发来源 | 核对共同贡献者的授权范围 |
-| `lc-structures-web` | PR #28 已保留 GPLv3 | 保留原许可和贡献记录 |
-| API、核心及 GPL 模块的组合分发 | 核心会合并 API 类并内置 essentials 模块 | 在切换发布许可前确认组合制品的许可安排 |
+## 制品适用范围
 
-PR #4 的修改范围不限于结构桥接模块。以下路径也需要纳入核对，
-历史上的 `lbr-` 前缀已在当前树中改为 `lc-`。
+| 项目或内容 | 本次处理 |
+| --- | --- |
+| `lc-api`、`lc-core` | JAR 主许可证继续为 GPLv3，保留外部贡献与组合分发授权 |
+| `lc-terrain` | JAR 主许可证继续为 GPLv3，保留外部兼容接口贡献及各上游许可 |
+| `lc-performance`、LagFixer 移植 | 继续使用 GPLv3，保留上游来源与署名 |
+| `lc-qqauth` | 继续使用 GPLv3，保留共同开发来源 |
+| `lc-structures-web` | 继续使用 GPLv3，保留外部贡献记录 |
+| 其他经授权的原创模块 | 使用根目录的分范围 MITNC 许可，第三方声明继续有效 |
+| 既有核心与 API、基础模块、WebUI 的组合制品及对应源码 | 保留 GPLv3 授权，不附加 MITNC 排除限制 |
+| 已发布历史版本 | 不追溯修改其许可 |
+
+每个新构建 JAR 同时携带 `META-INF/LICENSE-PROJECT`
+和 `META-INF/LICENSE-GPL-3.0`，并在 `META-INF/LICENSE`
+保留该制品的主许可证。发行包、模块包与源码包携带两份完整许可文本。
+
+## 保留 GPL 授权的外部贡献
+
+PR #4 的作者为 `rtiags`。其提交包含下列范围，
+历史 `lbr-` 路径在当前树中对应 `lc-` 路径。
+未在本次操作中取得或声称取得该贡献者的重新授权。
 
 - `lc-api/src/main/java/com/lunarboreal/api/service/NativeGeneratorDelegate.java`
 - `lc-core/build.gradle.kts`
-- `modules/lc-terrain/src/main/java/com/lunarboreal/terrain/nms/NativeTectonicBridge.java`
 - `modules/lc-terrain/build.gradle.kts`
+- `modules/lc-terrain/src/main/java/com/lunarboreal/terrain/nms/NativeTectonicBridge.java`
+- `modules/lc-qqauth/src/test/java/com/lunarboreal/qqauth/bridge/OneBotLifecycleTest.java`
+- `modules/lc-structures-web/`
 - `web-ui/src/locales/en-panel.js`
-- 根构建、打包脚本、CI 和对应文档。
+- `.gitattributes`、`.gitignore`、`build.gradle.kts`、`settings.gradle.kts`
+- `.github/automation/README.md`、`.github/workflows/clean-build.yml`
+- `package-alpha.py`、`package-release.py`、`tools/prepare-structures-market.py`
+- `DEVELOPMENT.md`、`DEVELOPMENT.en.md`、`docs/README.md`、`docs/README.en.md`
+- 中英文 `CLEAN-BUILD.md`、`INSTALL.md`、`STRUCTURES.md`、`STRUCTURES-VALIDATION.md`
 
-上面的清单用于定位授权核对范围，不能据此断言每个文件的全部内容
-都来自某位贡献者。具体范围应结合提交差异及后续修改确认。
-
-## 打包调整
-
-PR #28 当前仅为三个模块选择 GPLv3，其余 JAR 自动携带新的根许可证。
-在授权范围未确认前，不能把“未列入三个模块”视为“已同意改证”。
-
-后续打包应依据确认后的范围逐项分配许可，并检查实际合并的内容。
-`LunarCore` 核心制品同时含 API 类与内置模块，单看项目名无法确定
-整个 JAR 的许可范围。源码包、核心包、独立模块、WebUI 和 AstrBot
-插件都应保留各自适用的许可与第三方声明。
-
-## 迁移状态
-
-- [x] 固定提案文本和提交。
-- [x] 找出三个 GPL 模块之外的外部贡献路径。
-- [x] 找出核心合并 API 和内置模块的打包边界。
-- [ ] 收齐并记录相关权利人的重新授权同意。
-- [ ] 确认核心与 GPL 内容的组合分发安排。
-- [ ] 按已确认范围调整许可证、文档和制品。
-- [ ] 对发布包中的许可内容进行验证后发布。
+保留上述贡献的 GPL 授权不表示每个文件的全部内容均由该贡献者创作。
+后续若收到具体重新授权，可依据其明确范围调整本清单及构建规则。
