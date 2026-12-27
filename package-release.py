@@ -189,11 +189,6 @@ def main():
     for name in ("MITNC-1.0", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md"):
         copy(ROOT / name)
     copy(ROOT / "docs/zh-CN/LICENSE-MIGRATION.md", "LICENSE-SCOPE.md")
-    checksums = output / "SHA256SUMS"
-    checksums.write_text("".join(
-        f"{legacy.digest(path)}  {path.name}\n" for path in sorted(assets, key=lambda path: path.name)
-    ), encoding="utf-8")
-    assets.append(checksums)
     print(json.dumps({"version": version, "source_files": len(paths), "assets": len(assets),
                       "output": str(output)}, indent=2))
 

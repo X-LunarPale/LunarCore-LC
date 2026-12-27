@@ -9,7 +9,7 @@
 - AstrBot 桥接 2.3.11 将群通知和禁言同步错误与游戏服心跳分开处理，避免将群消息发送失败误报为桥接不可达。
 - 包含可编辑的箱子菜单 `/cd`、`/menu`，以及可在命令登录和自定义登录界面之间切换的认证选项。
 - 更新 PR #28 的分范围许可说明。经授权的原创内容采用 [MITNC-1.0](../../MITNC-1.0)，核心组合制品及其他保留范围继续提供 [GPL-3.0-only](../../LICENSE-GPL-3.0) 授权，详见[许可范围](LICENSE-MIGRATION.md)。
-- 修复许可证改名后的发行打包失败，验证各 JAR 中的许可文本，并为下载附件提供 `SHA256SUMS`。
+- 修复许可证改名后的发行打包失败，并保留各 JAR 中的许可文本。
 
 ## 附件
 
@@ -26,7 +26,6 @@
 | `LcMultiverseWeb.jar`、`LcPlayerTitleWeb.jar` | 可选独立插件 |
 | `module-market.json` | 模块版本、依赖与下载信息 |
 | `MITNC-1.0`、`LICENSE-GPL-3.0`、`LICENSE-SCOPE.md` | 许可全文与适用范围 |
-| `SHA256SUMS` | 附件 SHA-256 校验清单 |
 
 安装步骤见[安装与升级](INSTALL.md)，模块选择见[模块使用](MODULES.md)。
 

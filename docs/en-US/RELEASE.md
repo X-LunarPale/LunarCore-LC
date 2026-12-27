@@ -9,7 +9,7 @@ This release targets Paper 26.4 and Java 25. Start with the [core JAR](https://g
 - AstrBot bridge 2.3.11 separates group notification and mute synchronization errors from successful game server heartbeats to prevent false outage alerts.
 - Includes editable chest menus through `/cd` and `/menu`, with authentication options for command login or the custom login screen.
 - Applies the scoped license update from PR #28. Authorized original work uses [MITNC-1.0](../../MITNC-1.0). Combined core artifacts and other retained scopes continue to provide [GPL-3.0-only](../../LICENSE-GPL-3.0) permissions. See [License scope](../zh-CN/LICENSE-MIGRATION.md).
-- Fixes release packaging after the license file rename, verifies license contents inside JARs and includes `SHA256SUMS` for downloaded assets.
+- Fixes release packaging after the license file rename while retaining license texts inside JARs.
 
 ## Attachments
 
@@ -26,7 +26,6 @@ This release targets Paper 26.4 and Java 25. Start with the [core JAR](https://g
 | `LcMultiverseWeb.jar`, `LcPlayerTitleWeb.jar` | Optional standalone plugins |
 | `module-market.json` | Module versions, dependencies and downloads |
 | `MITNC-1.0`, `LICENSE-GPL-3.0`, `LICENSE-SCOPE.md` | Full license texts and scope |
-| `SHA256SUMS` | SHA-256 checksums for release assets |
 
 See [Installation](INSTALL.md) for upgrade steps and [Modules](MODULES.md) for optional features.
 
