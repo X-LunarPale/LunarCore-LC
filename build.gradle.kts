@@ -12,6 +12,9 @@ val releaseRepository: String by project
 val minecraftVersion = paperVersion.substringBefore(".build.")
 val nativeJarName = "paper-$minecraftVersion.jar"
 require(releaseRepository.matches(Regex("""[\w.-]+/[\w.-]+"""))) { "Expected releaseRepository=owner/repository" }
+listOf("MITNC-1.0", "LICENSE-GPL-3.0", "docs/zh-CN/LICENSE-MIGRATION.md").forEach {
+    require(file(it).isFile) { "Missing release license input: $it" }
+}
 extra["minecraftVersion"] = minecraftVersion
 extra["paperDevBundle"] = "io.papermc.paper:dev-bundle:$paperVersion@zip"
 
@@ -123,14 +126,14 @@ subprojects {
     val licenseFile = when (project.name) {
         "lc-api", "lc-core", "lc-terrain",
         "lc-performance", "lc-qqauth", "lc-structures-web" -> "LICENSE-GPL-3.0"
-        else -> "LICENSE"
+        else -> "MITNC-1.0"
     }
     tasks.withType<Jar>().configureEach {
         from(rootProject.file(licenseFile)) {
             into("META-INF")
             rename { "LICENSE" }
         }
-        from(rootProject.file("LICENSE")) {
+        from(rootProject.file("MITNC-1.0")) {
             into("META-INF")
             rename { "LICENSE-PROJECT" }
         }

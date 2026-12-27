@@ -1,6 +1,8 @@
 # LunarCore 琉月
 
-**[v1.0.0 Release](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)** · Paper 26.4 · Java 25 · [Source license](#license)
+**[v1.0.3 Release](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.3)** · Paper 26.4 · Java 25 · [MITNC-1.0](MITNC-1.0) / [retained GPL-3.0-only](LICENSE-GPL-3.0)
+
+MITNC-1.0 covers authorized original work. Combined core artifacts and other GPL-covered material retain their existing permissions. See [License](#license).
 
 **Note: Most of this project is created by AI and their Agents such as GPT-6.1-Sol, GPT-6-Astra, Claude-Opus-5.5, Deepseek-V4.1-Flash! Most have passed manual testing!**
 
@@ -12,7 +14,7 @@ LunarCore 琉月 (LC) provides basic commands and a web panel for Minecraft surv
 
 ## Install
 
-1. Download [LunarCore-1.0.0.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar) and place it in the server's `plugins/` folder.
+1. Download [LunarCore-1.0.3.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/LunarCore-1.0.3.jar) and place it in the server's `plugins/` folder.
 2. Start the server and wait for its libraries to download.
 3. Open `http://127.0.0.1:8765` on the server computer. Follow the console login instructions and change the password.
 4. Install features under **Modules → Module market**, then fully restart.
@@ -57,6 +59,6 @@ Third-party compatibility, terrain rendering and multiplayer behavior still need
 
 ## License
 
-Original LunarCore code is available under [MITNC-1.0 (MIT + NO CLAUDE)](LICENSE) where its copyright holders have authorized those terms. The license allows commercial use and excludes Anthropic and the other parties listed in Section 2.
+Original LunarCore code is available under [MITNC-1.0 (MIT + NO CLAUDE)](MITNC-1.0) where its copyright holders have authorized those terms. The license allows commercial use and excludes Anthropic and the other parties listed in Section 2.
 
 The API, combined core artifacts, terrain module, performance module (including the LagFixer port), QQAuth, structures web bridge and GPL contributions without permission to relicense retain [GPL-3.0-only](LICENSE-GPL-3.0) permissions. The core includes its API, essentials module and WebUI. Existing combined distributions and their corresponding source retain GPL permissions, to which the MITNC exclusion does not apply. Separately licensed files and [third-party code](THIRD-PARTY-NOTICES.md) retain their own terms. Earlier releases keep their original licenses. Releases include corresponding source. See the [scope record](docs/zh-CN/LICENSE-MIGRATION.md).

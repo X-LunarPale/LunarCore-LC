@@ -23,10 +23,10 @@ GPL_PROJECTS = {
 
 
 def validate_jar_license(path, project):
-    primary = ROOT / ("LICENSE-GPL-3.0" if project in GPL_PROJECTS else "LICENSE")
+    primary = ROOT / ("LICENSE-GPL-3.0" if project in GPL_PROJECTS else "MITNC-1.0")
     expected = {
         "META-INF/LICENSE": primary,
-        "META-INF/LICENSE-PROJECT": ROOT / "LICENSE",
+        "META-INF/LICENSE-PROJECT": ROOT / "MITNC-1.0",
         "META-INF/LICENSE-GPL-3.0": ROOT / "LICENSE-GPL-3.0",
         "META-INF/LICENSE-SCOPE.md": ROOT / "docs/zh-CN/LICENSE-MIGRATION.md",
     }
@@ -139,8 +139,9 @@ def main():
 
     modules_zip = output / f"LunarCore-modules-{version}.zip"
     with zipfile.ZipFile(modules_zip, "w") as archive:
-        for name in ("LICENSE", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md"):
+        for name in ("MITNC-1.0", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md"):
             legacy.add_file(archive, ROOT / name, name)
+        legacy.add_file(archive, ROOT / "docs/zh-CN/LICENSE-MIGRATION.md", "LICENSE-SCOPE.md")
         for path in [*modules, structure_bridge]:
             legacy.add_file(archive, path, path.name)
         legacy.add_file(archive, ROOT / "docs/zh-CN/MODULES.md", "MODULES.zh-CN.md")
@@ -160,8 +161,9 @@ def main():
             legacy.add_file(archive, path, path.name)
         for path in [*modules, structure_bridge]:
             legacy.add_file(archive, path, "modules/" + path.name)
-        for name in ("LICENSE", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md", "README.md", "README.en.md"):
+        for name in ("MITNC-1.0", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md", "README.md", "README.en.md"):
             legacy.add_file(archive, ROOT / name, name)
+        legacy.add_file(archive, ROOT / "docs/zh-CN/LICENSE-MIGRATION.md", "LICENSE-SCOPE.md")
         legacy.add_file(archive, ROOT / "modules/lc-terrain/README.md", "terrain-setup/README.zh-CN.md")
         legacy.add_file(archive, ROOT / "modules/lc-terrain/README.en.md", "terrain-setup/README.en.md")
         for language in ("zh-CN", "en-US"):
@@ -184,6 +186,14 @@ def main():
         with zipfile.ZipFile(path) as archive:
             if archive.testzip() is not None:
                 raise ValueError(f"Invalid ZIP: {path.name}")
+    for name in ("MITNC-1.0", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md"):
+        copy(ROOT / name)
+    copy(ROOT / "docs/zh-CN/LICENSE-MIGRATION.md", "LICENSE-SCOPE.md")
+    checksums = output / "SHA256SUMS"
+    checksums.write_text("".join(
+        f"{legacy.digest(path)}  {path.name}\n" for path in sorted(assets, key=lambda path: path.name)
+    ), encoding="utf-8")
+    assets.append(checksums)
     print(json.dumps({"version": version, "source_files": len(paths), "assets": len(assets),
                       "output": str(output)}, indent=2))
 

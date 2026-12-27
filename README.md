@@ -1,6 +1,8 @@
 <h1 style="text-align:center">LunarCore 琉月核心</h1>
 
-**[v1.0.0 正式版](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.0)** · Paper 26.4 · Java 25 · [源码许可](#许可)
+**[v1.0.3 正式版](https://github.com/X-LunarPale/LunarCore-LC/releases/tag/v1.0.3)** · Paper 26.4 · Java 25 · [MITNC-1.0](MITNC-1.0) / [保留的 GPL-3.0-only](LICENSE-GPL-3.0)
+
+MITNC-1.0 适用于已获授权的原创内容。核心组合制品及其他 GPL 范围继续保留原授权，详见[许可说明](#许可)。
 
 **注意：本项目绝大多数由AI-Agent创作！已通过插件及其模块装载兼容性人工测试！**
 
@@ -12,7 +14,7 @@ LunarCore 琉月 为 Minecraft 生存服务器提供基础命令和网页管理�
 
 ## 安装
 
-1. 下载 [LunarCore-1.0.0.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar)，放入服务端的 `plugins/`。
+1. 下载 [LunarCore-1.0.3.jar](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/LunarCore-1.0.3.jar)，放入服务端的 `plugins/`。
 2. 启动服务器，等待依赖下载完成。
 3. 在服务器所在电脑打开 `http://127.0.0.1:8765`，按控制台提示登录并修改密码。
 4. 在“模块管理 → 模块市场”安装需要的功能，下载完成后完整重启。
@@ -57,6 +59,6 @@ LunarCore 琉月 为 Minecraft 生存服务器提供基础命令和网页管理�
 
 ## 许可
 
-经权利人授权的 LunarCore 原创代码采用 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE)。该许可允许商业使用，但不向 Anthropic 及第 2 条列明的其他主体授权。
+经权利人授权的 LunarCore 原创代码采用 [MITNC-1.0（MIT + NO CLAUDE）](MITNC-1.0)。该许可允许商业使用，但不向 Anthropic 及第 2 条列明的其他主体授权。
 
 API、核心组合制品、地形模块、性能模块（含 LagFixer 移植）、QQAuth、结构美化桥接模块及未获改证授权的 GPL 贡献仍保留 [GPL-3.0-only](LICENSE-GPL-3.0) 许可。核心包含 API、基础模块和 WebUI，既有组合制品及对应源码保留 GPL 授权，MITNC 排除条款不适用于这些 GPL 授权。另有许可声明的文件和[第三方代码](THIRD-PARTY-NOTICES.md)保留原许可。已发布版本的许可不变，发布附件包含对应源码。具体范围见[迁移说明](docs/zh-CN/LICENSE-MIGRATION.md)。

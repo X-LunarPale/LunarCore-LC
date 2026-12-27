@@ -1,30 +1,41 @@
-# LunarCore v1.0.0
+# LunarCore v1.0.3
 
 [简体中文](../zh-CN/RELEASE.md) | [Home](../../README.en.md)
 
-This release targets Paper 26.4 and Java 25. Start with the [core JAR](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar). For upgrades, stop the server, back up your data, update the core and installed modules together, then restart.
+This release targets Paper 26.4 and Java 25. Start with the [core JAR](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/LunarCore-1.0.3.jar). For upgrades, stop the server, back up your data, update the core and installed modules together, then restart.
 
-- Updated native terrain generation, performance controls, world management, anti-cheat presets and inventory icons. Terrain requires the matching `LC-Terrain-Agent.jar`.
-- Redesigned sign-in, navigation, dashboard and console. Search with Ctrl / Cmd + K, compare five metrics at a point in time, and use Enter or Shift + Enter to navigate log matches.
-- Forms support per-field undo and save feedback. Confirmation dialogs fit wide screens and wrap long text on phones.
-- The core includes essential commands. Install other modules as needed. External dependencies such as the structures generator, LuckPerms, GrimAC and replay services are separate downloads.
+- Fixes teleport requests moving players out of caves to the surface by preserving a safe exact destination.
+- Fixes empty slots in the menu editor and Chinese punishment durations in the WebUI.
+- Improves AstrBot disconnect and recovery handling to avoid reporting an unreachable server when heartbeat data is temporarily unavailable.
+- Includes editable chest menus through `/cd` and `/menu`, with authentication options for command login or the custom login screen.
+- Applies the scoped license update from PR #28. Authorized original work uses [MITNC-1.0](../../MITNC-1.0). Combined core artifacts and other retained scopes continue to provide [GPL-3.0-only](../../LICENSE-GPL-3.0) permissions. See [License scope](../zh-CN/LICENSE-MIGRATION.md).
+- Fixes release packaging after the license file rename, verifies license contents inside JARs and includes `SHA256SUMS` for downloaded assets.
 
 ## Attachments
 
 | File | Purpose |
 |---|---|
-| `LunarCore-1.0.0.jar` | Core for `plugins/` |
+| `LunarCore-1.0.3.jar` | Core for `plugins/` |
 | `lc-*.jar` | Optional modules for `plugins/LunarCore/modules/` |
 | `lc-webui-effects.jar` | Optional Liquid Glass and Full motion |
-| `LunarCore-modules-1.0.0.zip` | Official optional modules and the structure management module |
-| `LunarCore-1.0.0-source.zip` | Source and build files |
-| `LunarCore-1.0.0.zip` | Core, modules, source and installation guide |
+| `LunarCore-modules-1.0.3.zip` | Official optional modules and the structure management module |
+| `LunarCore-1.0.3-source.zip` | Source and build files |
+| `LunarCore-1.0.3.zip` | Core, modules, source and installation guide |
 | `LC-Terrain-Agent.jar` | Terrain startup agent, placed in the server directory |
 | `lc-structures-web.jar` | Structure management; download the generation plugin separately |
 | `LcMultiverseWeb.jar`, `LcPlayerTitleWeb.jar` | Optional standalone plugins |
 | `module-market.json` | Module versions, dependencies and downloads |
+| `MITNC-1.0`, `LICENSE-GPL-3.0`, `LICENSE-SCOPE.md` | Full license texts and scope |
+| `SHA256SUMS` | SHA-256 checksums for release assets |
 
 See [Installation](INSTALL.md) for upgrade steps and [Modules](MODULES.md) for optional features.
+
+## v1.0.0 history
+
+- Updated native terrain generation, performance controls, world management, anti-cheat presets and inventory icons. Terrain requires the matching `LC-Terrain-Agent.jar`.
+- Redesigned sign-in, navigation, dashboard and console. Search with Ctrl / Cmd + K, compare five metrics at a point in time, and use Enter or Shift + Enter to navigate log matches.
+- Forms support per-field undo and save feedback. Confirmation dialogs fit wide screens and wrap long text on phones.
+- The core includes essential commands. Install other modules as needed. External dependencies such as the structures generator, LuckPerms, GrimAC and replay services are separate downloads.
 
 ## v0.2.0 history
 

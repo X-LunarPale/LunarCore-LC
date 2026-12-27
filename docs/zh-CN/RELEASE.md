@@ -1,30 +1,41 @@
-# LunarCore 琉月 v1.0.0 正式版
+# LunarCore 琉月 v1.0.3 正式版
 
 [English](../en-US/RELEASE.md) | [首页](../../README.md)
 
-本版面向 Paper 26.4 和 Java 25。首次安装只需[核心 JAR](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.0/LunarCore-1.0.0.jar)。升级前请停服备份，配套更新核心和已安装模块，再完整启动。
+本版面向 Paper 26.4 和 Java 25。首次安装只需[核心 JAR](https://github.com/X-LunarPale/LunarCore-LC/releases/download/v1.0.3/LunarCore-1.0.3.jar)。升级前请停服备份，配套更新核心和已安装模块，再完整启动。
 
-- 更新地形生成、性能优化、世界管理、反作弊预设和背包物品图标。地形模块需要本版 `LC-Terrain-Agent.jar`。
-- 重做登录、导航、仪表盘和控制台。Ctrl / Cmd + K 搜索菜单，拖动曲线联查五项指标，Enter 和 Shift + Enter 跳转到匹配的日志。
-- 表单支持撤销单项修改和保存反馈。修复宽屏确认框过宽的问题，窄屏支持长文本换行。
-- 核心内置基础命令，附加模块按需安装。结构生成、LuckPerms、GrimAC 与录像服务等外部依赖需单独安装。
+- 修复传送申请将矿洞内玩家传到地表的问题，优先保留安全的精确目标位置。
+- 修复菜单编辑中的空槽位处理，以及 WebUI 中文处罚时长显示。
+- 修复 AstrBot 桥接在心跳暂时不可用时误报服务不可达的问题，增强断线和恢复状态判断。
+- 包含可编辑的箱子菜单 `/cd`、`/menu`，以及可在命令登录和自定义登录界面之间切换的认证选项。
+- 更新 PR #28 的分范围许可说明。经授权的原创内容采用 [MITNC-1.0](../../MITNC-1.0)，核心组合制品及其他保留范围继续提供 [GPL-3.0-only](../../LICENSE-GPL-3.0) 授权，详见[许可范围](LICENSE-MIGRATION.md)。
+- 修复许可证改名后的发行打包失败，验证各 JAR 中的许可文本，并为下载附件提供 `SHA256SUMS`。
 
 ## 附件
 
 | 文件 | 用途 |
 |---|---|
-| `LunarCore-1.0.0.jar` | 核心，放入 `plugins/` |
+| `LunarCore-1.0.3.jar` | 核心，放入 `plugins/` |
 | `lc-*.jar` | 附加模块，放入 `plugins/LunarCore/modules/` |
 | `lc-webui-effects.jar` | 选装液态玻璃和全动效 |
-| `LunarCore-modules-1.0.0.zip` | 官方附加模块及结构美化管理模块 |
-| `LunarCore-1.0.0-source.zip` | 源码与构建文件 |
-| `LunarCore-1.0.0.zip` | 核心、模块、源码与安装说明 |
+| `LunarCore-modules-1.0.3.zip` | 官方附加模块及结构美化管理模块 |
+| `LunarCore-1.0.3-source.zip` | 源码与构建文件 |
+| `LunarCore-1.0.3.zip` | 核心、模块、源码与安装说明 |
 | `LC-Terrain-Agent.jar` | 地形启动补丁，放在服务端目录 |
 | `lc-structures-web.jar` | 结构管理模块；生成插件另行下载 |
 | `LcMultiverseWeb.jar`、`LcPlayerTitleWeb.jar` | 可选独立插件 |
 | `module-market.json` | 模块版本、依赖与下载信息 |
+| `MITNC-1.0`、`LICENSE-GPL-3.0`、`LICENSE-SCOPE.md` | 许可全文与适用范围 |
+| `SHA256SUMS` | 附件 SHA-256 校验清单 |
 
 安装步骤见[安装与升级](INSTALL.md)，模块选择见[模块使用](MODULES.md)。
+
+## v1.0.0 历史记录
+
+- 更新地形生成、性能优化、世界管理、反作弊预设和背包物品图标。地形模块需要配套的 `LC-Terrain-Agent.jar`。
+- 重做登录、导航、仪表盘和控制台。Ctrl / Cmd + K 搜索菜单，拖动曲线联查五项指标，Enter 和 Shift + Enter 跳转到匹配的日志。
+- 表单支持撤销单项修改和保存反馈。修复宽屏确认框过宽的问题，窄屏支持长文本换行。
+- 核心内置基础命令，附加模块按需安装。结构生成、LuckPerms、GrimAC 与录像服务等外部依赖需单独安装。
 
 ## v0.2.0 历史记录
 
