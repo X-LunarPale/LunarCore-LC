@@ -59,6 +59,6 @@ LunarCore 琉月 为 Minecraft 生存服务器提供基础命令和网页管理�
 
 ## 许可
 
-经权利人授权的 LunarCore 原创代码采用 [MITNC-1.0（MIT + NO CLAUDE）](MITNC-1.0)。该许可允许商业使用，但不向 Anthropic 及第 2 条列明的其他主体授权。
+LunarCore 原创代码采用 [MITNC-1.0（MIT + NO CLAUDE）](MITNC-1.0)。该许可允许商业使用，但不向 Anthropic 及第 2 条列明的其他主体授权。
 
 API、核心组合制品、地形模块、性能模块（含 LagFixer 移植）、QQAuth、结构美化桥接模块及未获改证授权的 GPL 贡献仍保留 [GPL-3.0-only](LICENSE-GPL-3.0) 许可。核心包含 API、基础模块和 WebUI，既有组合制品及对应源码保留 GPL 授权，MITNC 排除条款不适用于这些 GPL 授权。另有许可声明的文件和[第三方代码](THIRD-PARTY-NOTICES.md)保留原许可。已发布版本的许可不变，发布附件包含对应源码。具体范围见[迁移说明](docs/zh-CN/LICENSE-MIGRATION.md)。
