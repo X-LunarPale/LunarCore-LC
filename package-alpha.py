@@ -23,7 +23,7 @@ SOURCE_TREES = (
 ROOT_FILES = (
     "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
     "gradlew", "gradlew.bat", "gw.sh", "build.sh", "package-alpha.py",
-    "MITNC-1.0", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md", "README.md",
+    "LICENSE", "MITNC-1.0", "LICENSE-GPL-3.0", "THIRD-PARTY-NOTICES.md", "README.md",
     "DEVELOPMENT.md", ".gitignore", ".gitattributes",
 )
 EXCLUDED_DIRS = {

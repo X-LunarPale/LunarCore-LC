@@ -19,7 +19,11 @@ class ReleasePackagingTests(unittest.TestCase):
         self.assertIn("LICENSE-GPL-3.0", included)
         self.assertIn("docs/zh-CN/LICENSE-MIGRATION.md", included)
         self.assertIn("tools/test-release-packaging.py", included)
-        self.assertNotIn("LICENSE", included)
+        self.assertIn("LICENSE", included)
+        self.assertEqual(
+            (ROOT / "LICENSE").read_text(encoding="utf-8"),
+            (ROOT / "MITNC-1.0").read_text(encoding="utf-8"),
+        )
 
     def test_current_download_guides_use_release_version(self):
         version = release.legacy.build_property("lcVersion")
