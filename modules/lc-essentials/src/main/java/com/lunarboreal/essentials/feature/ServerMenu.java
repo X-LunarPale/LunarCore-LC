@@ -6,7 +6,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
-import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -15,7 +14,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.help.GenericCommandHelpTopic;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -82,21 +80,6 @@ public final class ServerMenu implements Listener {
 
     private Component text(String value) {
         return module.api().messages().parse(value).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
-    }
-
-    public void refreshHelp() {
-        // Paper keeps the old unregistered command in /help after a module reload.
-        // The existing /cd alias resolves its target through the same help map.
-        var command = Bukkit.getCommandMap().getCommand("menu");
-        if (!(command instanceof PluginIdentifiableCommand owned) || owned.getPlugin() != module.plugin()
-                || !PERMISSION.equals(command.getPermission())) return;
-        var help = Bukkit.getHelpMap();
-        var topic = new GenericCommandHelpTopic(command);
-        var previous = help.getHelpTopic(topic.getName());
-        if (previous != null && previous.getClass() == GenericCommandHelpTopic.class
-                && !previous.canSee(Bukkit.getConsoleSender()) && help.getHelpTopics().remove(previous)) {
-            help.addTopic(topic);
-        }
     }
 
     public void open(Player player) {

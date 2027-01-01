@@ -18,7 +18,9 @@ import com.lunarboreal.essentials.web.EssWeb;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.entity.Player;
+import org.bukkit.help.GenericCommandHelpTopic;
 
 import java.util.HashSet;
 import java.util.List;
@@ -82,7 +84,7 @@ public final class EssentialsModule extends LcModule {
                 .tab((sender, args) -> List.of());
         menuCommand.description("打开服务器菜单");
         reg(menuCommand);
-        if (registered.contains("menu")) menu.refreshHelp();
+        refreshHelp();
 
         int saveInterval = Math.max(30, config().getInt("data.save-interval-seconds", 120));
         runTaskTimer(users::flushDirtyAsync, saveInterval * 20L, saveInterval * 20L);
@@ -180,6 +182,23 @@ public final class EssentialsModule extends LcModule {
         }
         registerCommand(cmd);
         registered.add(cmd.name());
+    }
+
+    private void refreshHelp() {
+        // Paper keeps generated help topics bound to unregistered commands after a hot reload.
+        var commands = Bukkit.getCommandMap();
+        var help = Bukkit.getHelpMap();
+        for (String name : registered) {
+            var command = commands.getCommand(name);
+            if (!(command instanceof PluginIdentifiableCommand owned) || owned.getPlugin() != plugin()
+                    || !name.equalsIgnoreCase(command.getName()) || command.getPermission() == null
+                    || !command.getPermission().startsWith("lc.essentials.")) continue;
+            var previous = help.getHelpTopic("/" + command.getLabel());
+            if (previous != null && previous.getClass() == GenericCommandHelpTopic.class
+                    && !previous.canSee(Bukkit.getConsoleSender()) && help.getHelpTopics().remove(previous)) {
+                help.addTopic(new GenericCommandHelpTopic(command));
+            }
+        }
     }
 
     public Cmd cmd(String name, String permKey, String[] aliases, Cmd.Exec exec) {
