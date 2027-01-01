@@ -1,5 +1,14 @@
 title: "服务器菜单"
 rows: 3
+placeholder:
+  enabled: true
+  material: GRAY_STAINED_GLASS_PANE
+  name: " "
+  lore: ""
+backButton:
+  material: ARROW
+  name: "&e返回主菜单"
+  lore: ""
 items:
   - slot: 11
     material: COMPASS
@@ -19,10 +28,11 @@ items:
   - slot: 14
     material: WRITABLE_BOOK
     name: "&6每日签到"
-    lore: "查看今日签到"
-    command: signin
+    lore: "打开签到日历"
+    command: signin gui
   - slot: 15
     material: ENDER_CHEST
     name: "&d末影箱"
     lore: "打开个人末影箱"
     command: enderchest
+submenus: []

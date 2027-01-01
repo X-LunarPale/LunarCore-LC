@@ -78,8 +78,11 @@ public final class EssentialsModule extends LcModule {
         WorldCommands.register(this);
         InfoCommands.register(this);
         KitCommands.register(this);
-        reg(cmd("menu", "menu", new String[]{"cd"}, (sender, label, args) -> menu.open(self(sender)))
-                .tab((sender, args) -> List.of()));
+        var menuCommand = cmd("menu", "menu", new String[]{"cd"}, (sender, label, args) -> menu.open(self(sender)))
+                .tab((sender, args) -> List.of());
+        menuCommand.description("打开服务器菜单");
+        reg(menuCommand);
+        if (registered.contains("menu")) menu.refreshHelp();
 
         int saveInterval = Math.max(30, config().getInt("data.save-interval-seconds", 120));
         runTaskTimer(users::flushDirtyAsync, saveInterval * 20L, saveInterval * 20L);
